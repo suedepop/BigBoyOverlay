@@ -98,5 +98,17 @@ body.remote { -webkit-tap-highlight-color: transparent; }
 
 @media (min-width: 760px) {
   .remote-main { max-width: 980px; display: grid; grid-template-columns: 1fr 1fr; }
-  .banner, .r-extra { grid-column: 1 / -1; }
+  .banner, .r-top, .r-extra { grid-column: 1 / -1; }
 }
+
+.r-top {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.r-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.r-match { font-size: 16px; padding: 9px; width: 100%; }

@@ -1,6 +1,9 @@
 import { ObsClient, publishLocal, OBS_EVENT } from './sync.js';
 import { processImage, readFile } from './image.js';
-import { defaults, withDefaults, buildPayload, today, KEYS } from './state.js';
+import {
+  defaults, withDefaults, buildPayload, today, KEYS, uid, SCENES,
+  newMatch, listMatches, activateMatch, matchLabel, adsForMatch,
+} from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
 
@@ -10,7 +13,6 @@ import { ensureLoggedIn } from './auth.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clampInt = (v, min, max, fallback) => {
   const n = parseInt(v, 10);
@@ -179,14 +181,44 @@ $$('.player-card', matchPlayers).forEach(card => {
   });
 });
 
-$('#title').addEventListener('input', e => { S.settings.title = e.target.value; save('settings'); });
+$('#title').addEventListener('input', e => { S.match.title = e.target.value; renderMatchPicker(); save('match'); });
 $$('#mode button').forEach(b => b.addEventListener('click', () => {
-  S.settings.mode = b.dataset.v;
-  if (S.settings.mode === 'replay' && !S.settings.replayDate) S.settings.replayDate = today();
+  S.match.mode = b.dataset.v;
+  if (S.match.mode === 'replay' && !S.match.replayDate) S.match.replayDate = today();
   renderMatch();
-  save('settings');
+  save('match');
 }));
-$('#replayDate').addEventListener('input', e => { S.settings.replayDate = e.target.value; save('settings'); });
+$('#replayDate').addEventListener('input', e => { S.match.replayDate = e.target.value; save('match'); });
+
+// Which match is on air
+$('#activeMatch').addEventListener('change', e => putOnAir(e.target.value));
+$('#newMatchQuick').addEventListener('click', () => openMatchDialog(null));
+$('#editActiveAds').addEventListener('click', () => openMatchDialog(S.match.id));
+
+function putOnAir(id) {
+  const keys = activateMatch(S, id);
+  if (!keys.length) return;
+  renderAll();
+  save(...keys);
+  toast(`On air: ${matchLabel(S.match, S.players)}`);
+}
+
+function renderMatchPicker() {
+  const options = listMatches(S).map(m =>
+    `<option value="${esc(m.id)}">${esc(matchLabel(m, S.players))}</option>`).join('');
+  const sel = $('#activeMatch');
+  if (sel.innerHTML !== options) sel.innerHTML = options;
+  sel.value = S.match.id;
+}
+
+function adsSummary(m) {
+  if (Array.isArray(m.adIds)) {
+    const n = adsForMatch(m, S.ads).length;
+    return n ? `Ads: ${n} picked for this match` : 'Ads: none for this match';
+  }
+  const n = S.ads.filter(a => a.enabled).length;
+  return `Ads: library default (${n} on)`;
+}
 $('#showBoard').addEventListener('change', e => { S.settings.showBoard = e.target.checked; save('settings'); });
 $('#swap').addEventListener('click', () => {
   [S.match.p1, S.match.p2] = [S.match.p2, S.match.p1];
@@ -211,10 +243,13 @@ document.addEventListener('keydown', e => {
 
 function renderMatch() {
   const s = S.settings;
-  setIfIdle($('#title'), s.title);
-  $$('#mode button').forEach(b => b.classList.toggle('active', b.dataset.v === s.mode));
-  $('#dateRow').hidden = s.mode !== 'replay';
-  setIfIdle($('#replayDate'), s.replayDate || '');
+  const mt = S.match;
+  renderMatchPicker();
+  setIfIdle($('#title'), mt.title);
+  $$('#mode button').forEach(b => b.classList.toggle('active', b.dataset.v === mt.mode));
+  $('#dateRow').hidden = mt.mode !== 'replay';
+  setIfIdle($('#replayDate'), mt.replayDate || '');
+  $('#matchAdsSummary').textContent = adsSummary(mt);
   $('#showBoard').checked = s.showBoard;
 
   const sorted = [...S.players].sort((a, b) => a.name.localeCompare(b.name));
@@ -253,6 +288,171 @@ new ResizeObserver(() => {
   previewWrap.style.height = Math.round(1080 * k) + 'px';
 }).observe(previewWrap);
 previewFrame.addEventListener('load', () => { if (store) publish(); });
+
+// ---------------------------------------------------------------------------
+// Matches tab
+// ---------------------------------------------------------------------------
+
+const sideName = ms => (ms.playerId && playerById(ms.playerId)?.name) || ms.name || '?';
+
+function renderMatches() {
+  const list = listMatches(S);
+  $('#matchCount').textContent = `(${list.length})`;
+  $('#matchList').innerHTML = list.map(m => {
+    const onAir = m.id === S.match.id;
+    const when = m.mode === 'replay' ? `Replay${m.replayDate ? ' · ' + m.replayDate : ''}` : 'Live';
+    return `
+    <li data-id="${esc(m.id)}" class="${onAir ? 'on-air' : ''}">
+      <div class="grow match-info">
+        <div class="match-name">${onAir ? '<span class="onair-tag">On air</span>' : ''}${esc(matchLabel(m, S.players))}</div>
+        <div class="hint">${esc(sideName(m.p1))} <b>${m.p1.score}–${m.p2.score}</b> ${esc(sideName(m.p2))} · race ${m.p1.target}/${m.p2.target} · ${esc(when)} · ${esc(adsSummary(m))}</div>
+      </div>
+      ${onAir ? '' : '<button class="btn small primary mair">Put on air</button>'}
+      <button class="btn small medit">Edit</button>
+      <button class="btn small mcopy" title="New match with the same players and settings, scores at 0">Copy</button>
+      <button class="btn small danger mdelete" ${onAir ? 'disabled title="Put another match on air first"' : ''}>Delete</button>
+    </li>`;
+  }).join('');
+}
+
+$('#newMatch').addEventListener('click', () => openMatchDialog(null));
+
+$('#matchList').addEventListener('click', e => {
+  const li = e.target.closest('li[data-id]');
+  if (!li) return;
+  const id = li.dataset.id;
+  const m = listMatches(S).find(x => x.id === id);
+  if (!m) return;
+  if (e.target.classList.contains('mair')) {
+    putOnAir(id);
+  } else if (e.target.classList.contains('medit')) {
+    openMatchDialog(id);
+  } else if (e.target.classList.contains('mcopy')) {
+    const copy = newMatch({ ...structuredClone(m), id: uid(), title: m.title ? `${m.title} (copy)` : '' });
+    copy.p1.score = 0;
+    copy.p2.score = 0;
+    S.matches.push(copy);
+    renderAll();
+    save('matches');
+    toast('Match copied');
+  } else if (e.target.classList.contains('mdelete')) {
+    if (id === S.match.id) return;
+    if (!confirm(`Delete the match "${matchLabel(m, S.players)}"?`)) return;
+    S.matches = S.matches.filter(x => x.id !== id);
+    renderAll();
+    save('matches');
+  }
+});
+
+// Create / edit dialog. Changes go into a copy and are applied on Save.
+const dlg = $('#matchDialog');
+let draft = null;
+let draftIsNew = false;
+
+function openMatchDialog(id) {
+  const src = id && listMatches(S).find(m => m.id === id);
+  draftIsNew = !src;
+  draft = src ? structuredClone(src) : newMatch();
+  $('#mdHeading').textContent = draftIsNew ? 'New match' : 'Edit match';
+  $('#mdSaveAir').hidden = !draftIsNew && draft.id === S.match.id;
+  renderDraft();
+  dlg.showModal();
+  if (draftIsNew) $('#mdTitle').focus();
+}
+
+function renderDraft() {
+  $('#mdTitle').value = draft.title;
+  $$('#mdMode button').forEach(b => b.classList.toggle('active', b.dataset.v === draft.mode));
+  $('#mdDateRow').hidden = draft.mode !== 'replay';
+  $('#mdDate').value = draft.replayDate || '';
+
+  const sorted = [...S.players].sort((a, b) => a.name.localeCompare(b.name));
+  const options = '<option value="">Custom name…</option>' +
+    sorted.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  for (const box of $$('.md-player', dlg)) {
+    const ms = draft[box.dataset.side];
+    const player = ms.playerId && playerById(ms.playerId);
+    const pick = $('.md-pick', box);
+    pick.innerHTML = options;
+    pick.value = player ? player.id : '';
+    const name = $('.md-name', box);
+    name.value = player ? player.name : ms.name;
+    name.disabled = !!player;
+    $('.md-target', box).value = ms.target;
+  }
+  renderDraftAds();
+}
+
+function renderDraftAds() {
+  const custom = Array.isArray(draft.adIds);
+  $$('input[name=mdAds]', dlg).forEach(r => { r.checked = r.value === (custom ? 'custom' : 'default'); });
+  const list = $('#mdAdList');
+  list.classList.toggle('locked', !custom);
+  list.innerHTML = S.ads.length ? S.ads.map(a => {
+    const on = custom ? draft.adIds.includes(a.id) : a.enabled;
+    return `<li><label>
+      <input type="checkbox" data-id="${esc(a.id)}" ${on ? 'checked' : ''} ${custom ? '' : 'disabled'}>
+      <span class="thumb ad-thumb"><img src="${esc(a.image)}" alt=""></span>
+      <span>${esc(a.name)}</span>
+    </label></li>`;
+  }).join('') : '<li class="hint">No ads in the library yet. Upload them on the Ads tab.</li>';
+}
+
+$('#mdTitle').addEventListener('input', e => { draft.title = e.target.value; });
+$$('#mdMode button').forEach(b => b.addEventListener('click', () => {
+  draft.mode = b.dataset.v;
+  if (draft.mode === 'replay' && !draft.replayDate) draft.replayDate = today();
+  renderDraft();
+}));
+$('#mdDate').addEventListener('input', e => { draft.replayDate = e.target.value; });
+for (const box of $$('.md-player', dlg)) {
+  const ms = () => draft[box.dataset.side];
+  $('.md-pick', box).addEventListener('change', e => {
+    const id = e.target.value || null;
+    if (!id && ms().playerId) ms().name = playerById(ms().playerId)?.name || ms().name;
+    ms().playerId = id;
+    renderDraft();
+  });
+  $('.md-name', box).addEventListener('input', e => { ms().name = e.target.value; });
+  $('.md-target', box).addEventListener('change', e => {
+    ms().target = clampInt(e.target.value, 1, 99, ms().target);
+    e.target.value = ms().target;
+  });
+}
+$$('input[name=mdAds]', dlg).forEach(r => r.addEventListener('change', () => {
+  // Picking ads starts from the library's current rotation.
+  draft.adIds = r.value === 'custom' ? S.ads.filter(a => a.enabled).map(a => a.id) : null;
+  renderDraftAds();
+}));
+$('#mdAdList').addEventListener('change', () => {
+  if (!Array.isArray(draft.adIds)) return;
+  const checked = new Set($$('#mdAdList input:checked').map(i => i.dataset.id));
+  draft.adIds = S.ads.filter(a => checked.has(a.id)).map(a => a.id);
+});
+
+function commitDraft(putAirAfter) {
+  const d = draft;
+  if (d.id === S.match.id) {
+    // Keep the live scores: the phone may have changed them while this was open.
+    d.p1.score = S.match.p1.score;
+    d.p2.score = S.match.p2.score;
+    S.match = d;
+    save('match');
+  } else {
+    const i = S.matches.findIndex(m => m.id === d.id);
+    if (i >= 0) S.matches[i] = d; else S.matches.push(d);
+    save('matches');
+  }
+  draft = null;
+  dlg.close();
+  renderAll();
+  if (putAirAfter) putOnAir(d.id);
+  else toast(draftIsNew ? 'Match created' : 'Match saved');
+}
+
+$('#matchForm').addEventListener('submit', e => { e.preventDefault(); commitDraft(false); });
+$('#mdSaveAir').addEventListener('click', () => commitDraft(true));
+$('#mdCancel').addEventListener('click', () => dlg.close());
 
 // ---------------------------------------------------------------------------
 // Players tab
@@ -360,11 +560,14 @@ $('#playerList').addEventListener('click', e => {
     if (!confirm(`Delete ${p.name} from the library?`)) return;
     discardImage(p.photo);
     S.players = S.players.filter(x => x.id !== p.id);
-    for (const side of ['p1', 'p2']) {
-      if (S.match[side].playerId === p.id) { S.match[side].playerId = null; S.match[side].name = p.name; }
+    // Matches that used this player keep the name as a custom name.
+    for (const m of [S.match, ...S.matches]) {
+      for (const side of ['p1', 'p2']) {
+        if (m[side].playerId === p.id) { m[side].playerId = null; m[side].name = p.name; }
+      }
     }
     renderAll();
-    save('players', 'match');
+    save('players', 'match', 'matches');
   }
 });
 
@@ -379,9 +582,9 @@ $('#adInterval').addEventListener('change', e => {
   renderAds();
   save('settings');
 });
-$('#adWidth').addEventListener('change', e => {
-  S.settings.adWidth = clampInt(e.target.value, 150, 900, 420);
-  e.target.value = S.settings.adWidth;
+$('#adSize').addEventListener('change', e => {
+  S.settings.adSize = clampInt(e.target.value, 100, 600, 250);
+  e.target.value = S.settings.adSize;
   save('settings');
 });
 
@@ -404,6 +607,9 @@ $('#adUpload').addEventListener('change', async e => {
 });
 
 function renderAds() {
+  const note = $('#adsOverrideNote');
+  note.hidden = !Array.isArray(S.match.adIds);
+  note.textContent = `The match on air (${matchLabel(S.match, S.players)}) uses its own ads, so switching ads on or off here won't change what's showing now.`;
   const enabled = S.ads.filter(a => a.enabled).length;
   $('#adCount').textContent = `(${enabled} of ${S.ads.length} on)`;
   $('#adList').innerHTML = S.ads.length ? S.ads.map((a, i) => `
@@ -425,7 +631,7 @@ $('#adList').addEventListener('change', e => {
   if (!ad) return;
   if (e.target.classList.contains('aenabled')) {
     ad.enabled = e.target.checked;
-    renderAds();
+    renderAll();
   } else if (e.target.classList.contains('aname')) {
     ad.name = e.target.value.trim() || ad.name;
   } else if (e.target.classList.contains('aduration')) {
@@ -446,10 +652,17 @@ $('#adList').addEventListener('click', e => {
     [S.ads[i + 1], S.ads[i]] = [S.ads[i], S.ads[i + 1]];
   } else if (e.target.classList.contains('adelete')) {
     if (!confirm(`Delete ad "${S.ads[i].name}"?`)) return;
+    const id = S.ads[i].id;
     discardImage(S.ads[i].image);
     S.ads.splice(i, 1);
+    for (const m of [S.match, ...S.matches]) {
+      if (Array.isArray(m.adIds)) m.adIds = m.adIds.filter(x => x !== id);
+    }
+    renderAll();
+    save('ads', 'match', 'matches');
+    return;
   } else return;
-  renderAds();
+  renderAll();
   save('ads');
 });
 
@@ -506,8 +719,46 @@ $('#scale').addEventListener('input', e => {
   save('settings');
 });
 
+// Scenes: one URL each for OBS, plus their text
+const sceneUrl = id => `${overlayUrl}?scene=${id}`;
+$('#sceneTexts').innerHTML = SCENES.filter(s => s.id !== 'match').map(s => `
+  <div class="scene-text" data-scene="${s.id}">
+    <div class="scene-text-head">
+      <b>${esc(s.label)}</b>
+      <a class="btn small" href="${esc(sceneUrl(s.id))}&amp;bg=1" target="_blank" rel="noopener">View</a>
+    </div>
+    <div class="row">
+      <input type="text" class="st-url" readonly value="${esc(sceneUrl(s.id))}" aria-label="${esc(s.label)} URL">
+      <button type="button" class="btn st-copy">Copy</button>
+    </div>
+    <div class="row">
+      <input type="text" class="st-title" maxlength="60" placeholder="${esc(s.title)}" aria-label="${esc(s.label)} headline">
+      ${s.full ? `<input type="text" class="st-message" maxlength="120" placeholder="Message (optional)" aria-label="${esc(s.label)} message">` : ''}
+    </div>
+  </div>`).join('');
+$('#sceneTexts').addEventListener('click', e => {
+  const box = e.target.closest('[data-scene]');
+  if (box && e.target.classList.contains('st-copy')) {
+    copy(sceneUrl(box.dataset.scene), `${SCENES.find(s => s.id === box.dataset.scene).label} URL`);
+  }
+});
+$('#sceneTexts').addEventListener('input', e => {
+  const box = e.target.closest('[data-scene]');
+  if (!box) return;
+  const sc = S.settings.scenes[box.dataset.scene];
+  if (e.target.classList.contains('st-title')) sc.title = e.target.value;
+  else if (e.target.classList.contains('st-message')) sc.message = e.target.value;
+  save('settings');
+});
+
 function renderSettings() {
   const s = S.settings;
+  for (const box of $$('#sceneTexts [data-scene]')) {
+    const sc = s.scenes[box.dataset.scene];
+    setIfIdle($('.st-title', box), sc.title);
+    const msg = $('.st-message', box);
+    if (msg) setIfIdle(msg, sc.message);
+  }
   const logoSrc = s.logo === 'default' ? 'assets/logo.svg' : s.logo;
   $('#logoPreview').innerHTML = logoSrc
     ? `<img src="${esc(logoSrc)}" alt="" style="${s.logo === 'default' ? 'filter:brightness(0) invert(1)' : ''}">`
@@ -519,7 +770,7 @@ function renderSettings() {
   $('#scaleOut').textContent = Math.round(s.scale * 100) + '%';
   $('#showAds').checked = s.showAds;
   setIfIdle($('#adInterval'), s.adInterval);
-  setIfIdle($('#adWidth'), s.adWidth);
+  setIfIdle($('#adSize'), s.adSize);
 }
 
 function renderStorage() {
@@ -617,6 +868,7 @@ $('#exportBtn').addEventListener('click', async () => {
       exported: new Date().toISOString(),
       settings: { ...S.settings, logo: await inlineImage(S.settings.logo) },
       match: S.match,
+      matches: S.matches,
       players: await Promise.all(S.players.map(async p => ({ ...p, photo: await inlineImage(p.photo) }))),
       ads: await Promise.all(S.ads.map(async a => ({ ...a, image: await inlineImage(a.image) }))),
     };
@@ -638,10 +890,10 @@ $('#importFile').addEventListener('change', async e => {
   try {
     const data = JSON.parse(await file.text());
     if (data.app !== 'BigBoyOverlay') throw new Error('This is not a Big Boy Overlay backup file.');
-    if (!confirm(`Replace your current players (${S.players.length}), ads (${S.ads.length}) and settings with this backup?`)) return;
+    if (!confirm(`Replace your current matches (${listMatches(S).length}), players (${S.players.length}), ads (${S.ads.length}) and settings with this backup?`)) return;
     toast('Importing…');
     const next = withDefaults(data);
-    for (const k of ['obsHost', 'obsPort', 'obsPassword', 'obsAuto']) delete next.settings[k]; // from old backups
+    for (const k of ['obsHost', 'obsPort', 'obsPassword', 'obsAuto', 'title', 'mode', 'replayDate']) delete next.settings[k]; // from old backups
     next.settings.logo = await uploadIfInline(next.settings.logo);
     for (const p of next.players) p.photo = await uploadIfInline(p.photo);
     for (const a of next.ads) a.image = await uploadIfInline(a.image);
@@ -658,6 +910,7 @@ $('#importFile').addEventListener('change', async e => {
 
 function renderAll() {
   renderMatch();
+  renderMatches();
   renderPlayers();
   renderAds();
   renderSettings();
@@ -677,6 +930,12 @@ function renderAll() {
     obsCfg.auto = !!S.settings.obsAuto;
     saveObsCfg();
     for (const k of ['obsHost', 'obsPort', 'obsPassword', 'obsAuto']) delete S.settings[k];
+    store.save('settings', S.settings);
+  }
+  // Older versions kept the title, Live/Replay and date in settings: they now belong to the match.
+  if (['title', 'mode', 'replayDate'].some(k => k in S.settings)) {
+    store.save('match', S.match);
+    for (const k of ['title', 'mode', 'replayDate']) delete S.settings[k];
     store.save('settings', S.settings);
   }
 

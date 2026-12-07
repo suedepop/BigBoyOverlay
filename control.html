@@ -20,6 +20,7 @@
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="match" class="active">Match</button>
+    <button role="tab" data-tab="matches">Matches</button>
     <button role="tab" data-tab="players">Players</button>
     <button role="tab" data-tab="ads">Ads</button>
     <button role="tab" data-tab="settings">Settings</button>
@@ -36,6 +37,13 @@
       </details>
 
       <div class="card">
+        <div class="field">
+          <span>Match on air</span>
+          <div class="row">
+            <select id="activeMatch" class="grow" aria-label="Match on air"></select>
+            <button class="btn" id="newMatchQuick">+ New match</button>
+          </div>
+        </div>
         <label class="field">
           <span>Title</span>
           <input id="title" type="text" placeholder="e.g. Saturday 9-Ball Open · Semifinal" maxlength="80">
@@ -51,6 +59,10 @@
           <span>Replay date</span>
           <input id="replayDate" type="date">
         </label>
+        <div class="row ads-summary">
+          <span class="hint" id="matchAdsSummary"></span>
+          <button class="btn small" id="editActiveAds">Choose ads</button>
+        </div>
       </div>
 
       <div class="players-grid" id="matchPlayers"></div>
@@ -61,6 +73,18 @@
         <label class="toggle"><input type="checkbox" id="showBoard"><span>Show scoreboard</span></label>
       </div>
       <p class="hint">Shortcuts (when not typing): <kbd>Q</kbd>/<kbd>A</kbd> player 1 +/−, <kbd>P</kbd>/<kbd>L</kbd> player 2 +/−.</p>
+    </section>
+
+    <!-- ============================================================== MATCHES -->
+    <section class="panel" data-panel="matches">
+      <div class="card">
+        <div class="list-head">
+          <h3>Matches <span class="count" id="matchCount"></span></h3>
+          <button class="btn primary" id="newMatch">+ New match</button>
+        </div>
+        <p class="hint">One match is on air at a time. OBS always uses the same overlay URL and shows whichever match is on air.</p>
+        <ul class="list match-list" id="matchList"></ul>
+      </div>
     </section>
 
     <!-- ============================================================== PLAYERS -->
@@ -92,7 +116,7 @@
         <div class="row wrap">
           <label class="toggle"><input type="checkbox" id="showAds"><span>Show ads</span></label>
           <label class="inline">Default seconds <input type="number" id="adInterval" min="3" max="600"></label>
-          <label class="inline">Width (px) <input type="number" id="adWidth" min="150" max="900" step="10"></label>
+          <label class="inline">Max size (px) <input type="number" id="adSize" min="100" max="600" step="10"></label>
         </div>
       </div>
       <div class="card">
@@ -100,7 +124,8 @@
           <h3>Ad library <span class="count" id="adCount"></span></h3>
           <label class="btn primary">+ Upload ads<input type="file" accept="image/*" id="adUpload" multiple hidden></label>
         </div>
-        <p class="hint">Only ads that are switched on rotate, in this order. GIFs stay animated.</p>
+        <p class="hint">Ads that are switched on are the default rotation, in this order. A match can pick its own ads instead (Matches → Edit). GIFs stay animated.</p>
+        <p class="hint warn" id="adsOverrideNote" hidden></p>
         <ul class="list" id="adList"></ul>
       </div>
     </section>
@@ -141,7 +166,7 @@
       </div>
 
       <div class="card">
-        <h3>Overlay URL for OBS</h3>
+        <h3>Scoreboard URL for OBS</h3>
         <p class="hint">Add a <b>Browser</b> source with this URL, width <b>1920</b>, height <b>1080</b>.</p>
         <div class="row">
           <input type="text" id="overlayUrl" readonly>
@@ -184,6 +209,12 @@
       </div>
 
       <div class="card">
+        <h3>Scenes for OBS</h3>
+        <p class="hint">Each scene has its own URL. In OBS, add a <b>Browser</b> source (1920×1080) with that URL to the matching OBS scene. They all show the match on air and your ads. <b>Instant replay</b> is the scoreboard with a replay banner, so put it over your replay footage instead of the scoreboard URL.</p>
+        <div class="scene-texts" id="sceneTexts"></div>
+      </div>
+
+      <div class="card">
         <h3>Backup</h3>
         <p class="hint">Download everything (images included) as one file, or restore from one.</p>
         <div class="row wrap">
@@ -193,6 +224,53 @@
       </div>
     </section>
   </main>
+
+  <!-- Create / edit a match -->
+  <dialog class="dialog" id="matchDialog">
+    <form id="matchForm" method="dialog">
+      <h3 id="mdHeading">Edit match</h3>
+      <label class="field">
+        <span>Title</span>
+        <input id="mdTitle" type="text" placeholder="e.g. Saturday 9-Ball Open · Semifinal" maxlength="80">
+      </label>
+      <div class="field">
+        <span>Broadcast</span>
+        <div class="seg" id="mdMode">
+          <button type="button" data-v="live"><span class="live-dot"></span>Live</button>
+          <button type="button" data-v="replay">Tournament Replay</button>
+        </div>
+      </div>
+      <label class="field" id="mdDateRow">
+        <span>Replay date</span>
+        <input id="mdDate" type="date">
+      </label>
+      <div class="md-players">
+        <div class="md-player" data-side="p1">
+          <b>Player 1</b>
+          <select class="md-pick" aria-label="Player 1 from library"></select>
+          <input type="text" class="md-name" placeholder="Player 1 name" maxlength="40" aria-label="Player 1 name">
+          <label class="inline">Race to <input type="number" class="md-target" min="1" max="99"></label>
+        </div>
+        <div class="md-player" data-side="p2">
+          <b>Player 2</b>
+          <select class="md-pick" aria-label="Player 2 from library"></select>
+          <input type="text" class="md-name" placeholder="Player 2 name" maxlength="40" aria-label="Player 2 name">
+          <label class="inline">Race to <input type="number" class="md-target" min="1" max="99"></label>
+        </div>
+      </div>
+      <div class="field">
+        <span>Ads</span>
+        <label class="toggle"><input type="radio" name="mdAds" value="default"><span>Library default (ads switched on in the Ads tab)</span></label>
+        <label class="toggle"><input type="radio" name="mdAds" value="custom"><span>Only the ads I pick for this match</span></label>
+        <ul class="ad-pick" id="mdAdList"></ul>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="mdCancel">Cancel</button>
+        <button type="button" class="btn" id="mdSaveAir">Save &amp; put on air</button>
+        <button type="submit" class="btn primary" id="mdSave">Save</button>
+      </div>
+    </form>
+  </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

@@ -10,6 +10,28 @@
   <link rel="stylesheet" href="css/overlay.css">
 </head>
 <body>
+  <!-- Full-screen scenes: starting soon / be right back / technical difficulties -->
+  <div id="scene" class="scene" aria-hidden="true">
+    <div class="scene-glow"></div>
+    <div class="scene-stripes"></div>
+    <div class="scene-content">
+      <img alt="" class="scene-logo" id="sceneLogo">
+      <h1 class="scene-title" id="sceneTitle"></h1>
+      <div class="scene-bar"><span></span></div>
+      <p class="scene-message" id="sceneMessage"></p>
+      <div class="scene-match" id="sceneMatch">
+        <div class="scene-match-title" id="sceneMatchTitle"></div>
+        <div class="scene-match-players" id="sceneMatchPlayers"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Instant replay banner (over replay footage) -->
+  <div id="replayBug" class="replay-bug">
+    <span class="replay-icon"><span></span></span>
+    <span class="replay-text" id="replayText">Instant replay</span>
+  </div>
+
   <div id="ad" class="ad" hidden>
     <img alt="" class="ad-img">
     <img alt="" class="ad-img">

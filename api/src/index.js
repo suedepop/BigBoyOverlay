@@ -1,7 +1,7 @@
 // Storage API for Big Boy Overlay.
 //
 // Everything lives in one Azure Blob Storage container:
-//   data.json        settings, current match, player library, ad library
+//   data.json        settings, on-air match, saved matches, player library, ad library
 //   images/<uuid>    player photos, ads and logo
 //
 // Reads are public (the OBS overlay needs them). Every write needs a session
@@ -12,7 +12,7 @@ const { app } = require('@azure/functions');
 const { BlobServiceClient } = require('@azure/storage-blob');
 const crypto = require('crypto');
 
-const KEYS = new Set(['settings', 'match', 'players', 'ads']);
+const KEYS = new Set(['settings', 'match', 'matches', 'players', 'ads']);
 const CONTAINER = process.env.STORAGE_CONTAINER || 'bigboy-overlay';
 const DATA_BLOB = 'data.json';
 const MAX_DOC_BYTES = 1024 * 1024;

@@ -299,3 +299,85 @@ kbd { background: var(--card-2); border: 1px solid var(--line); border-radius: 4
 .storage-note.warn { color: var(--accent); }
 .topbar .right { display: flex; align-items: center; gap: 8px; }
 .topbar a.btn { text-decoration: none; }
+
+/* ----------------------------------------------------------------- scenes */
+.scene-texts { display: grid; gap: 10px; }
+.scene-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.scene-text-head { display: flex; align-items: center; justify-content: space-between; }
+.scene-text-head a.btn { text-decoration: none; }
+.scene-text b { font-size: 14px; }
+.scene-text input[type=text] { flex: 1; background: var(--card); }
+.scene-text .st-url { color: var(--muted); }
+@media (max-width: 640px) { .scene-text .row { flex-wrap: wrap; } }
+
+.field .row .grow { flex: 1; min-width: 0; }
+.ads-summary { justify-content: space-between; margin-top: 4px; }
+.ads-summary .hint { margin: 0; }
+.hint.warn { color: var(--accent); }
+
+/* ---------------------------------------------------------------- matches */
+.match-list li.on-air { background: linear-gradient(90deg, rgba(245, 179, 1, .08), transparent 60%); }
+.match-info .hint { margin: 2px 0 0; }
+.match-name { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.onair-tag {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--live);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ----------------------------------------------------------------- dialog */
+.dialog {
+  width: min(640px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+}
+.dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.dialog h3 { margin: 0 0 12px; }
+.md-players { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+@media (max-width: 560px) { .md-players { grid-template-columns: 1fr; } }
+.md-player {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.md-player select, .md-player input[type=text] { background: var(--card); }
+.md-player input:disabled { display: none; }
+.field .toggle { font-size: 13px; }
+.ad-pick { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.ad-pick label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ad-pick input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.ad-pick .thumb.ad-thumb { width: 64px; height: 36px; }
+.ad-pick.locked { opacity: .55; }
+.ad-pick.locked label { cursor: default; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }

@@ -7,18 +7,23 @@ An OBS overlay for streaming pool matches, with a password-protected control pan
 - Scoreboard with your logo, the match title, and a **Live** or **Tournament Replay · date** badge
 - Two players, each with a name, an optional square photo, a score and their own **race to** number
 - "Hill" tag when a player is one game away, and a highlighted score when they reach their target
-- Ads in the top-right corner that rotate through every ad you have switched on
+- Ads in the top-right corner (up to 250×250, centered). Each match rotates either the ads switched on in the library or its own picked ads
+- Scenes, each at its own URL so each can be its own OBS scene: **We will start shortly** (`overlay.html?scene=starting`), **We will be right back** (`?scene=brb`) and **Technical difficulties** (`?scene=technical`) are full screen with your logo and the match on air; **Instant replay** (`?scene=replay`) is the scoreboard with a replay banner. Copy the URLs and edit the text under Settings → Scenes for OBS
+
+## Matches
+
+Create, edit, copy and delete matches on the **Matches** tab. Each match has its own title, Live/Replay and date, players, race-to numbers, scores and ads. One match is on air at a time: pick it on the Match tab or the phone remote, and the overlay switches. The OBS URL never changes.
 
 ## Pages
 
 | Page | Purpose |
 | --- | --- |
 | `overlay.html` | OBS Browser source (1920×1080, transparent background). Public: OBS needs to load it without logging in |
-| `control.html` | Control panel: scores, players, ads, branding, backup. Needs a login |
-| `remote.html` | Phone remote: big score buttons, players, Live/Replay. Needs a login |
+| `control.html` | Control panel: scenes, matches, scores, players, ads, branding, backup. Needs a login |
+| `remote.html` | Phone remote: match on air, scenes, big score buttons, players, Live/Replay. Needs a login |
 | `index.html` | Landing page with setup steps |
 
-Overlay URL options: `?demo` shows sample data, and `?bg=1` adds a checkerboard background so you can check the layout in a normal browser.
+Overlay URL options: `?scene=…` picks the scene (see above), `?demo` shows sample data, and `?bg=1` adds a checkerboard background so you can check the layout in a normal browser.
 
 ## How it works
 
@@ -30,7 +35,7 @@ Overlay URL options: `?demo` shows sample data, and `?bg=1` adds a checkerboard 
         └─ optional: OBS WebSocket ─> overlay.html (instant)
 ```
 
-- `/api` is an Azure Functions app that comes with Static Web Apps ([api/src/index.js](api/src/index.js)). It stores everything in one Blob container: `data.json` holds settings, the current match, players and ads, and `images/<id>` holds photos, ads and the logo.
+- `/api` is an Azure Functions app that comes with Static Web Apps ([api/src/index.js](api/src/index.js)). It stores everything in one Blob container: `data.json` holds settings, the match on air, saved matches, players and ads, and `images/<id>` holds photos, ads and the logo.
 - **Reading is public**, because the overlay in OBS needs it. **Saving, uploading and deleting need a login.** The username and password are checked on the server against app settings, and a successful login sets a signed, HttpOnly session cookie that lasts 30 days. Changing the password logs everyone out.
 - OBS connection details (port and password) are saved only in the browser where you enter them.
 - With no API available (for example, a plain local web server), the pages fall back to saving in the browser and skip the login.

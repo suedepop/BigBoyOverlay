@@ -1,5 +1,5 @@
-// Phone remote: change scores, players and Live/Replay from anywhere.
-import { withDefaults, buildPayload, today } from './state.js';
+// Phone remote: change scores, players and the match on air from anywhere.
+import { withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel } from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
 import { publishLocal } from './sync.js';
@@ -75,12 +75,22 @@ function wirePlayer(card) {
 $$('.r-player').forEach(wirePlayer);
 
 $$('#mode button').forEach(b => b.addEventListener('click', () => {
-  S.settings.mode = b.dataset.v;
-  if (S.settings.mode === 'replay' && !S.settings.replayDate) S.settings.replayDate = today();
+  S.match.mode = b.dataset.v;
+  if (S.match.mode === 'replay' && !S.match.replayDate) S.match.replayDate = today();
   render();
-  save('settings');
+  save('match');
 }));
-$('#replayDate').addEventListener('input', e => { S.settings.replayDate = e.target.value; save('settings'); });
+
+// Match on air
+$('#activeMatch').addEventListener('change', e => {
+  const keys = activateMatch(S, e.target.value);
+  if (!keys.length) return;
+  render();
+  save(...keys);
+  toast(`On air: ${matchLabel(S.match, S.players)}`);
+});
+
+$('#replayDate').addEventListener('input', e => { S.match.replayDate = e.target.value; save('match'); });
 $('#showBoard').addEventListener('change', e => { S.settings.showBoard = e.target.checked; save('settings'); });
 $('#swap').addEventListener('click', () => {
   [S.match.p1, S.match.p2] = [S.match.p2, S.match.p1];
@@ -118,11 +128,16 @@ function render() {
     $('.r-target', card).textContent = m.target;
   }
 
-  $$('#mode button').forEach(b => b.classList.toggle('active', b.dataset.v === S.settings.mode));
-  $('#replayDate').hidden = S.settings.mode !== 'replay';
-  setIfIdle($('#replayDate'), S.settings.replayDate);
+  $$('#mode button').forEach(b => b.classList.toggle('active', b.dataset.v === S.match.mode));
+  $('#replayDate').hidden = S.match.mode !== 'replay';
+  setIfIdle($('#replayDate'), S.match.replayDate);
   $('#showBoard').checked = S.settings.showBoard;
-}
+
+  const matchOptions = listMatches(S).map(m =>
+    `<option value="${esc(m.id)}">${esc(matchLabel(m, S.players))}</option>`).join('');
+  const sel = $('#activeMatch');
+  if (sel.innerHTML !== matchOptions) sel.innerHTML = matchOptions;
+  sel.value = S.match.id;}
 
 function renderSync() {
   const busy = store.pending?.size || store.inflight?.size;

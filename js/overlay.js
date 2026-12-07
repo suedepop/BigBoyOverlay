@@ -1,9 +1,11 @@
 import { subscribe, readLocal } from './sync.js';
-import { buildPayload, withDefaults } from './state.js';
+import { buildPayload, withDefaults, SCENES } from './state.js';
 
 const DEFAULT_LOGO = 'assets/logo.svg';
 const CACHE_KEY = 'bigboy-overlay:overlay-cache';
 const params = new URLSearchParams(location.search);
+// Each scene has its own URL, so each can be its own OBS source: overlay.html?scene=brb
+const SCENE = SCENES.some(s => s.id === params.get('scene')) ? params.get('scene') : 'match';
 
 const $ = id => document.getElementById(id);
 const board = $('board');
@@ -73,10 +75,12 @@ function formatDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function fitText(el, max, min) {
+// Shrinks text until it fits on one line (or, with `wrap`, within two lines).
+function fitText(el, max, min, wrap = false) {
   let size = max;
   el.style.fontSize = size + 'px';
-  while (size > min && el.scrollWidth > el.clientWidth) {
+  const tooBig = () => wrap ? el.scrollHeight > size * 2.1 : el.scrollWidth > el.clientWidth;
+  while (size > min && tooBig()) {
     size -= 2;
     el.style.fontSize = size + 'px';
   }
@@ -115,8 +119,11 @@ function render() {
   root.setProperty('--accent', state.accent || '#f5b301');
   root.setProperty('--scale', state.scale || 1);
 
+  const scene = SCENE;
+  const fullScreen = FULL_SCENES.has(scene);
   board.className = `board pos-${state.position || 'bottom'} logo-${state.logoStyle || 'white'}`;
-  board.classList.toggle('hidden', !state.showBoard);
+  board.classList.toggle('hidden', !state.showBoard || fullScreen);
+  document.body.classList.toggle('board-top', state.position === 'top-left' && state.showBoard);
 
   $('title').textContent = state.title || '';
   const badge = $('badge');
@@ -136,7 +143,41 @@ function render() {
 
   renderPlayer('p1');
   renderPlayer('p2');
+  renderScene(scene, fullScreen, logoSrc);
   updateAds();
+}
+
+const FULL_SCENES = new Set(SCENES.filter(s => s.full).map(s => s.id));
+
+function renderScene(scene, fullScreen, logoSrc) {
+  const el = $('scene');
+  if (fullScreen) {
+    el.className = `scene on ${scene} logo-${state.logoStyle || 'white'}${logoSrc ? '' : ' no-logo'}`;
+    const logo = $('sceneLogo');
+    if (logoSrc && logo.getAttribute('src') !== logoSrc) logo.src = logoSrc;
+    const text = state.scenes?.[scene] || {};
+    $('sceneTitle').textContent = text.title || '';
+    fitText($('sceneTitle'), 124, 64, true);
+    $('sceneMessage').textContent = text.message || '';
+
+    const names = [state.p1?.name, state.p2?.name].filter(n => String(n || '').trim());
+    $('sceneMatchTitle').textContent = state.title || '';
+    const players = $('sceneMatchPlayers');
+    players.replaceChildren();
+    if (names.length === 2) {
+      const vs = document.createElement('span');
+      vs.className = 'vs';
+      vs.textContent = 'vs';
+      players.append(names[0], vs, names[1]);
+    }
+    $('sceneMatch').classList.toggle('empty', !state.title && names.length < 2);
+  } else {
+    el.classList.remove('on');
+  }
+
+  const bug = $('replayBug');
+  bug.classList.toggle('on', scene === 'replay');
+  if (scene === 'replay') $('replayText').textContent = state.scenes?.replay?.title || 'Instant replay';
 }
 
 // ---------------------------------------------------------------------------
@@ -150,11 +191,11 @@ let adFront = 0;
 let adSignature = '';
 
 function updateAds() {
-  const width = Number(state.adWidth) || 420;
-  adBox.style.width = width + 'px';
+  const size = Number(state.adSize) || 250;
+  adBox.style.width = adBox.style.height = size + "px";
 
   const list = state.showAds ? (state.ads || []).filter(a => assets[a.id]) : [];
-  const signature = list.map(a => `${a.id}:${a.duration}:${assets[a.id].length}`).join('|') + '@' + width;
+  const signature = list.map(a => `${a.id}:${a.duration}:${assets[a.id].length}`).join('|') + '@' + size;
   if (signature === adSignature) return;
   adSignature = signature;
 
@@ -186,8 +227,6 @@ function showAd(src) {
   const front = adImgs[adFront];
   const back = adImgs[1 - adFront];
   const reveal = () => {
-    const w = Number(state.adWidth) || 420;
-    if (back.naturalWidth) adBox.style.height = Math.round(w * back.naturalHeight / back.naturalWidth) + 'px';
     back.classList.add('on');
     if (front !== back) front.classList.remove('on');
     adFront = 1 - adFront;
@@ -217,7 +256,8 @@ function demoPayload() {
       logo: 'default',
       logoStyle: 'white',
       showAds: false,
-      adWidth: 420,
+      adSize: 250,
+      scenes: Object.fromEntries(SCENES.filter(s => s.id !== 'match').map(s => [s.id, { title: s.title, message: s.message }])),
       p1: { name: 'Shane Example', photo: null, score: 6, target: 7 },
       p2: { name: 'Alex Sample', photo: null, score: 3, target: 5 },
       ads: [],

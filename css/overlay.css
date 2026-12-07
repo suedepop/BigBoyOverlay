@@ -412,20 +412,12 @@ body.checker {
   display: none;
 }
 .replay-stage.on { display: block; }
-.replay-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.replay-window {
-  position: absolute;
-  top: 150px;
-  height: 710px;
-  /* Accent frame drawn just outside the opening, so the video isn't covered. */
-  box-shadow: 0 0 0 4px var(--accent), 0 14px 40px 4px rgba(0, 0, 0, .6);
-}
-.replay-window.wide { left: 136px; width: 1262px; }   /* 16:9 */
-.replay-window.tall { left: 1430px; width: 355px; }   /* 2:4 */
+.replay-bg { position: absolute; top: 0; left: 0; display: block; }
+.replay-frames { stroke: var(--accent); }
 
 .replay-bug {
   position: absolute;
-  top: 36px;
+  top: 91px;
   left: 50%;
   display: flex;
   align-items: center;

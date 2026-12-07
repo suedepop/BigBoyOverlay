@@ -27,9 +27,10 @@
   </div>
 
   <!-- Instant replay: branded screen with two see-through windows for the OBS
-       replay sources. Left 16:9 = 1262x710 at (136,150); right 1:2 = 355x710 at (1430,150). -->
+       replay sources. Left 16:9 = 1376x774 at (62,215); right 2:4 = 387x774 at (1470,215).
+       Openings and frames are drawn in the same SVG so they always line up. -->
   <div id="replayStage" class="replay-stage">
-    <svg class="replay-bg" viewBox="0 0 1920 1080" aria-hidden="true">
+    <svg class="replay-bg" viewBox="0 0 1920 1080" width="1920" height="1080" aria-hidden="true">
       <defs>
         <radialGradient id="replayBase" cx="50%" cy="42%" r="75%">
           <stop offset="0" stop-color="#1d2431"/>
@@ -41,11 +42,14 @@
           <stop offset="1" style="stop-color: var(--accent); stop-opacity: 0"/>
         </radialGradient>
       </defs>
-      <path fill-rule="evenodd" fill="url(#replayBase)" d="M0 0H1920V1080H0Z M136 150V860H1398V150Z M1430 150V860H1785V150Z"/>
-      <path fill-rule="evenodd" fill="url(#replayGlow)" d="M0 0H1920V1080H0Z M136 150V860H1398V150Z M1430 150V860H1785V150Z"/>
+      <path fill-rule="evenodd" fill="url(#replayBase)" d="M0 0H1920V1080H0Z M62 215V989H1438V215Z M1470 215V989H1857V215Z"/>
+      <path fill-rule="evenodd" fill="url(#replayGlow)" d="M0 0H1920V1080H0Z M62 215V989H1438V215Z M1470 215V989H1857V215Z"/>
+      <!-- 4px accent frames just outside each opening (stroke is centered on the rect edge) -->
+      <g class="replay-frames" fill="none" stroke-width="4">
+        <rect x="60" y="213" width="1380" height="778"/>
+        <rect x="1468" y="213" width="391" height="778"/>
+      </g>
     </svg>
-    <div class="replay-window wide"></div>
-    <div class="replay-window tall"></div>
   </div>
 
   <!-- Instant replay banner -->

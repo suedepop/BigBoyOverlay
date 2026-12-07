@@ -8,7 +8,7 @@ An OBS overlay for streaming pool matches, with a password-protected control pan
 - Two players, each with a name, an optional square photo, a score and their own **race to** number
 - "Hill" tag when a player is one game away, and a highlighted score when they reach their target
 - Ads in the top-right corner (up to 250×250, centered). Each match rotates either the ads switched on in the library or its own picked ads
-- Scenes, each at its own URL so each can be its own OBS scene: **We will start shortly** (`overlay.html?scene=starting`), **We will be right back** (`?scene=brb`) and **Technical difficulties** (`?scene=technical`) are full screen with your logo and the match on air; **Instant replay** (`?scene=replay`) is the scoreboard with a replay banner. Copy the URLs and edit the text under Settings → Scenes for OBS
+- Scenes, each at its own URL so each can be its own OBS scene: **We will start shortly** (`overlay.html?scene=starting`), **We will be right back** (`?scene=brb`) and **Technical difficulties** (`?scene=technical`) are full screen with your logo and the match on air. **Instant replay** (`?scene=replay`) is a branded screen with two see-through windows for your replay sources (left 16:9 = 1262×710 at 136,150; right 2:4 = 355×710 at 1430,150), the scoreboard and a replay banner. Copy the URLs and edit the text under Settings → Scenes for OBS
 
 ## Matches
 

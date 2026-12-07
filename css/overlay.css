@@ -171,6 +171,9 @@ body.checker {
   font-size: 76px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  /* Oswald's digits sit low in their line box; this lifts them to the true center. */
+  padding-bottom: .1em;
   background: rgba(255, 255, 255, .07);
   transition: background .3s, color .3s;
 }
@@ -403,10 +406,27 @@ body.checker {
 /* Instant replay banner                                                    */
 /* ----------------------------------------------------------------------- */
 
+.replay-stage {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+.replay-stage.on { display: block; }
+.replay-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.replay-window {
+  position: absolute;
+  top: 150px;
+  height: 710px;
+  /* Accent frame drawn just outside the opening, so the video isn't covered. */
+  box-shadow: 0 0 0 4px var(--accent), 0 14px 40px 4px rgba(0, 0, 0, .6);
+}
+.replay-window.wide { left: 136px; width: 1262px; }   /* 16:9 */
+.replay-window.tall { left: 1430px; width: 355px; }   /* 2:4 */
+
 .replay-bug {
   position: absolute;
   top: 36px;
-  left: 36px;
+  left: 50%;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -418,11 +438,10 @@ body.checker {
   border-left: 8px solid var(--accent);
   box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
   opacity: 0;
-  transform: translateX(-60px);
+  transform: translateX(-50%) translateY(-24px);
   transition: opacity .4s ease, transform .5s cubic-bezier(.2, .8, .2, 1);
 }
-.replay-bug.on { opacity: 1; transform: none; }
-.board-top .replay-bug { top: auto; bottom: 36px; }
+.replay-bug.on { opacity: 1; transform: translateX(-50%); }
 
 .replay-bug::after { /* light sweep */
   content: '';

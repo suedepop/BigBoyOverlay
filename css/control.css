@@ -381,3 +381,4 @@ kbd { background: var(--card-2); border: 1px solid var(--line); border-radius: 4
 .ad-pick.locked { opacity: .55; }
 .ad-pick.locked label { cursor: default; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.replay-sizes { margin: 4px 0 10px; padding-left: 20px; }

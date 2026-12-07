@@ -121,9 +121,10 @@ function render() {
 
   const scene = SCENE;
   const fullScreen = FULL_SCENES.has(scene);
-  board.className = `board pos-${state.position || 'bottom'} logo-${state.logoStyle || 'white'}`;
+  // Instant replay keeps the scoreboard bottom-center, clear of the replay windows.
+  const position = scene === 'replay' ? 'bottom' : (state.position || 'bottom');
+  board.className = `board pos-${position} logo-${state.logoStyle || 'white'}`;
   board.classList.toggle('hidden', !state.showBoard || fullScreen);
-  document.body.classList.toggle('board-top', state.position === 'top-left' && state.showBoard);
 
   $('title').textContent = state.title || '';
   const badge = $('badge');
@@ -175,6 +176,7 @@ function renderScene(scene, fullScreen, logoSrc) {
     el.classList.remove('on');
   }
 
+  $('replayStage').classList.toggle('on', scene === 'replay');
   const bug = $('replayBug');
   bug.classList.toggle('on', scene === 'replay');
   if (scene === 'replay') $('replayText').textContent = state.scenes?.replay?.title || 'Instant replay';
@@ -194,7 +196,8 @@ function updateAds() {
   const size = Number(state.adSize) || 250;
   adBox.style.width = adBox.style.height = size + "px";
 
-  const list = state.showAds ? (state.ads || []).filter(a => assets[a.id]) : [];
+  // No ads on Instant replay: the corner is taken by the right-hand replay window.
+  const list = state.showAds && SCENE !== 'replay' ? (state.ads || []).filter(a => assets[a.id]) : [];
   const signature = list.map(a => `${a.id}:${a.duration}:${assets[a.id].length}`).join('|') + '@' + size;
   if (signature === adSignature) return;
   adSignature = signature;

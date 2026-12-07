@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Big Boy Overlay</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="css/control.css">
+  <style>
+    .hero { text-align: center; padding: 28px 12px 8px; }
+    .hero img { width: 140px; filter: brightness(0) invert(1); }
+    .hero h1 { margin: 8px 0 4px; }
+    .links { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 18px 0; }
+    .links .btn { padding: 12px 20px; font-size: 16px; text-decoration: none; }
+    ol { padding-left: 20px; } li { margin: 6px 0; }
+    code { background: var(--card-2); padding: 1px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="hero">
+      <img src="assets/logo.svg" alt="Logo">
+      <h1>Big Boy Overlay</h1>
+      <p class="hint">Scoreboard and ad overlay for streaming pool matches in OBS.</p>
+      <div class="links">
+        <a class="btn primary" href="control.html">Open control panel</a>
+        <a class="btn" href="remote.html">📱 Phone remote</a>
+        <a class="btn" href="overlay.html?demo&amp;bg=1" target="_blank">View overlay demo</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Set up OBS (once)</h3>
+      <ol>
+        <li>Add a <b>Browser</b> source. URL: <code id="url"></code>. Width <b>1920</b>, height <b>1080</b>.</li>
+        <li>Log in to the <a href="control.html">control panel</a> to set up players, ads and your logo.</li>
+        <li>Score from your phone with the <a href="remote.html">remote</a>. OBS picks up changes within a couple of seconds.</li>
+        <li>Optional, for instant updates from this PC: in OBS, open <b>Tools → WebSocket Server Settings</b>, tick <b>Enable WebSocket server</b>, then enter the port and password in the control panel under <b>Settings → OBS connection</b>.</li>
+        <li>Optional: put the control panel inside OBS with <b>Docks → Custom Browser Docks</b>.</li>
+      </ol>
+    </div>
+  </main>
+  <script>
+    document.getElementById('url').textContent = new URL('overlay.html', location.href).href;
+  </script>
+</body>
+</html>

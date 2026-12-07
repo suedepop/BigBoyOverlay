@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1116">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Big Boy Remote</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="css/control.css">
+  <link rel="stylesheet" href="css/remote.css">
+</head>
+<body class="remote">
+  <header class="topbar">
+    <div class="brand"><img src="assets/logo.svg" alt=""><span>Remote</span></div>
+    <div class="right">
+      <span class="sync" id="sync"><span class="dot"></span><span id="syncText">…</span></span>
+      <a class="btn small" href="control.html">Control panel</a>
+    </div>
+  </header>
+
+  <main class="remote-main">
+    <p class="banner" id="banner" hidden></p>
+
+    <section class="r-player" data-side="p1">
+      <div class="r-head">
+        <img class="r-photo" alt="" hidden>
+        <select class="r-pick" aria-label="Player 1"></select>
+      </div>
+      <input type="text" class="r-name" placeholder="Player 1 name" maxlength="40" aria-label="Player 1 name">
+      <div class="r-score-row">
+        <button class="r-btn r-minus" aria-label="Player 1 score down">−</button>
+        <div class="r-score">0</div>
+        <button class="r-btn r-plus" aria-label="Player 1 score up">+</button>
+      </div>
+      <div class="r-race">
+        Race to
+        <button class="r-mini r-tminus" aria-label="Player 1 race lower">−</button>
+        <b class="r-target">7</b>
+        <button class="r-mini r-tplus" aria-label="Player 1 race higher">+</button>
+      </div>
+    </section>
+
+    <section class="r-player" data-side="p2">
+      <div class="r-head">
+        <img class="r-photo" alt="" hidden>
+        <select class="r-pick" aria-label="Player 2"></select>
+      </div>
+      <input type="text" class="r-name" placeholder="Player 2 name" maxlength="40" aria-label="Player 2 name">
+      <div class="r-score-row">
+        <button class="r-btn r-minus" aria-label="Player 2 score down">−</button>
+        <div class="r-score">0</div>
+        <button class="r-btn r-plus" aria-label="Player 2 score up">+</button>
+      </div>
+      <div class="r-race">
+        Race to
+        <button class="r-mini r-tminus" aria-label="Player 2 race lower">−</button>
+        <b class="r-target">7</b>
+        <button class="r-mini r-tplus" aria-label="Player 2 race higher">+</button>
+      </div>
+    </section>
+
+    <section class="r-extra">
+      <div class="seg" id="mode">
+        <button data-v="live"><span class="live-dot"></span>Live</button>
+        <button data-v="replay">Replay</button>
+      </div>
+      <input type="date" id="replayDate" aria-label="Replay date">
+      <div class="r-actions">
+        <button class="btn" id="swap">⇄ Swap</button>
+        <button class="btn" id="reset">Reset scores</button>
+        <label class="toggle"><input type="checkbox" id="showBoard"><span>Scoreboard on</span></label>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="js/remote.js"></script>
+</body>
+</html>

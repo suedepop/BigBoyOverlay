@@ -1,0 +1,9 @@
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+.env
+bigboy-overlay-backup-*.json
+
+# Azure Functions local settings hold secrets (storage key, admin password)
+api/local.settings.json

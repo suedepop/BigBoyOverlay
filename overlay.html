@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Big Boy Overlay</title>
+  <meta name="viewport" content="width=1920, height=1080">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/overlay.css">
+</head>
+<body>
+  <div id="ad" class="ad" hidden>
+    <img alt="" class="ad-img">
+    <img alt="" class="ad-img">
+  </div>
+
+  <div id="board" class="board pos-bottom logo-white hidden">
+    <div class="tabs">
+      <div class="tab title-tab" id="title"></div>
+      <div class="tab badge-tab" id="badge"></div>
+    </div>
+    <div class="main">
+      <div class="player p1" id="p1">
+        <div class="photo"><img alt=""></div>
+        <div class="info">
+          <div class="name"></div>
+          <div class="race">Race to <b></b><span class="hill">Hill</span></div>
+        </div>
+        <div class="score">0</div>
+      </div>
+      <div class="center" id="center">
+        <img alt="" id="logo">
+      </div>
+      <div class="player p2" id="p2">
+        <div class="photo"><img alt=""></div>
+        <div class="info">
+          <div class="name"></div>
+          <div class="race"><span class="hill">Hill</span>Race to <b></b></div>
+        </div>
+        <div class="score">0</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/overlay.js"></script>
+</body>
+</html>

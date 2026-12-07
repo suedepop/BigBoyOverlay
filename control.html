@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Big Boy Overlay · Control</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="css/control.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="assets/logo.svg" alt=""><span>Big Boy Overlay</span></div>
+    <div class="right">
+      <a class="btn small" href="remote.html" title="Phone scoring page">📱 Remote</a>
+      <button class="obs-pill" id="obsPill" title="OBS connection (open Settings)">
+        <span class="dot"></span><span id="obsPillText">OBS: off</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="match" class="active">Match</button>
+    <button role="tab" data-tab="players">Players</button>
+    <button role="tab" data-tab="ads">Ads</button>
+    <button role="tab" data-tab="settings">Settings</button>
+  </nav>
+
+  <main>
+    <!-- ================================================================ MATCH -->
+    <section class="panel active" data-panel="match">
+      <details class="card preview" id="previewCard" open>
+        <summary>Preview</summary>
+        <div class="preview-wrap" id="previewWrap">
+          <iframe id="previewFrame" src="overlay.html?bg=1&amp;preview=1" title="Overlay preview" tabindex="-1"></iframe>
+        </div>
+      </details>
+
+      <div class="card">
+        <label class="field">
+          <span>Title</span>
+          <input id="title" type="text" placeholder="e.g. Saturday 9-Ball Open · Semifinal" maxlength="80">
+        </label>
+        <div class="field">
+          <span>Broadcast</span>
+          <div class="seg" id="mode">
+            <button data-v="live"><span class="live-dot"></span>Live</button>
+            <button data-v="replay">Tournament Replay</button>
+          </div>
+        </div>
+        <label class="field" id="dateRow">
+          <span>Replay date</span>
+          <input id="replayDate" type="date">
+        </label>
+      </div>
+
+      <div class="players-grid" id="matchPlayers"></div>
+
+      <div class="card actions">
+        <button class="btn" id="swap">⇄ Swap sides</button>
+        <button class="btn" id="resetScores">Reset scores</button>
+        <label class="toggle"><input type="checkbox" id="showBoard"><span>Show scoreboard</span></label>
+      </div>
+      <p class="hint">Shortcuts (when not typing): <kbd>Q</kbd>/<kbd>A</kbd> player 1 +/−, <kbd>P</kbd>/<kbd>L</kbd> player 2 +/−.</p>
+    </section>
+
+    <!-- ============================================================== PLAYERS -->
+    <section class="panel" data-panel="players">
+      <form class="card add-player" id="addPlayerForm">
+        <h3>Add a player</h3>
+        <div class="row">
+          <label class="photo-pick" title="Choose photo (cropped to a square)">
+            <input type="file" accept="image/*" id="newPlayerPhoto" hidden>
+            <span id="newPlayerPhotoPreview">+ Photo</span>
+          </label>
+          <input type="text" id="newPlayerName" placeholder="Player name" maxlength="40" required>
+          <button class="btn primary" type="submit">Add</button>
+        </div>
+        <p class="hint">Photos are cropped to a square from the center.</p>
+      </form>
+      <div class="card">
+        <div class="list-head">
+          <h3>Player library <span class="count" id="playerCount"></span></h3>
+          <input type="search" id="playerSearch" placeholder="Search…">
+        </div>
+        <ul class="list" id="playerList"></ul>
+      </div>
+    </section>
+
+    <!-- ================================================================== ADS -->
+    <section class="panel" data-panel="ads">
+      <div class="card">
+        <div class="row wrap">
+          <label class="toggle"><input type="checkbox" id="showAds"><span>Show ads</span></label>
+          <label class="inline">Default seconds <input type="number" id="adInterval" min="3" max="600"></label>
+          <label class="inline">Width (px) <input type="number" id="adWidth" min="150" max="900" step="10"></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="list-head">
+          <h3>Ad library <span class="count" id="adCount"></span></h3>
+          <label class="btn primary">+ Upload ads<input type="file" accept="image/*" id="adUpload" multiple hidden></label>
+        </div>
+        <p class="hint">Only ads that are switched on rotate, in this order. GIFs stay animated.</p>
+        <ul class="list" id="adList"></ul>
+      </div>
+    </section>
+
+    <!-- ============================================================= SETTINGS -->
+    <section class="panel" data-panel="settings">
+      <div class="card">
+        <h3>Storage</h3>
+        <p class="status storage-note" id="storageNote"></p>
+        <div class="row wrap">
+          <button class="btn" id="logoutBtn" hidden>Log out</button>
+        </div>
+      </div>
+
+      <div class="card" id="remoteCard" hidden>
+        <h3>Score from your phone</h3>
+        <p class="hint">Open this on your phone and log in. Scores you change there show up in OBS within a couple of seconds.</p>
+        <div class="row">
+          <input type="text" id="remoteUrl" readonly>
+          <button class="btn" id="copyRemoteUrl">Copy</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>OBS connection <span class="count">(optional, this device only)</span></h3>
+        <p class="hint">Connecting makes updates appear in OBS instantly. Without it, OBS still picks up changes from the server within a couple of seconds.</p>
+        <p class="hint">In OBS: <b>Tools → WebSocket Server Settings</b> → tick <b>Enable WebSocket server</b>. Click <b>Show Connect Info</b> to see the port and password.</p>
+        <div class="row wrap">
+          <label class="inline">Host <input type="text" id="obsHost" placeholder="localhost"></label>
+          <label class="inline">Port <input type="number" id="obsPort" min="1" max="65535"></label>
+          <label class="inline grow">Password <input type="password" id="obsPassword" autocomplete="off"></label>
+        </div>
+        <div class="row wrap">
+          <button class="btn primary" id="obsConnect">Connect</button>
+          <label class="toggle"><input type="checkbox" id="obsAuto"><span>Connect automatically</span></label>
+        </div>
+        <p class="status" id="obsStatus"></p>
+      </div>
+
+      <div class="card">
+        <h3>Overlay URL for OBS</h3>
+        <p class="hint">Add a <b>Browser</b> source with this URL, width <b>1920</b>, height <b>1080</b>.</p>
+        <div class="row">
+          <input type="text" id="overlayUrl" readonly>
+          <button class="btn" id="copyUrl">Copy</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Branding</h3>
+        <div class="row wrap logo-row">
+          <div class="logo-preview" id="logoPreview"></div>
+          <div class="stack">
+            <label class="btn">Upload logo<input type="file" accept="image/*" id="logoUpload" hidden></label>
+            <button class="btn" id="logoDefault">Use default logo</button>
+            <button class="btn" id="logoNone">No logo</button>
+          </div>
+        </div>
+        <label class="field">
+          <span>Logo style</span>
+          <select id="logoStyle">
+            <option value="white">White (best on dark scoreboard)</option>
+            <option value="original">Original colors</option>
+            <option value="badge">Original on white circle</option>
+          </select>
+        </label>
+        <div class="row wrap">
+          <label class="inline">Accent color <input type="color" id="accent"></label>
+          <label class="inline">Position
+            <select id="position">
+              <option value="bottom">Bottom center</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="top-left">Top left</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Scoreboard size <output id="scaleOut"></output></span>
+          <input type="range" id="scale" min="0.6" max="1.4" step="0.05">
+        </label>
+      </div>
+
+      <div class="card">
+        <h3>Backup</h3>
+        <p class="hint">Download everything (images included) as one file, or restore from one.</p>
+        <div class="row wrap">
+          <button class="btn" id="exportBtn">Export backup</button>
+          <label class="btn">Import backup<input type="file" accept="application/json,.json" id="importFile" hidden></label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/control.js"></script>
+</body>
+</html>

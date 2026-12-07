@@ -1,0 +1,95 @@
+# Big Boy Overlay
+
+An OBS overlay for streaming pool matches, with a password-protected control panel and a phone remote for scoring. It runs on the Azure Static Web Apps **Free** plan. Data is kept in an Azure Storage account, which costs a few cents a month at most.
+
+## What's on screen
+
+- Scoreboard with your logo, the match title, and a **Live** or **Tournament Replay · date** badge
+- Two players, each with a name, an optional square photo, a score and their own **race to** number
+- "Hill" tag when a player is one game away, and a highlighted score when they reach their target
+- Ads in the top-right corner that rotate through every ad you have switched on
+
+## Pages
+
+| Page | Purpose |
+| --- | --- |
+| `overlay.html` | OBS Browser source (1920×1080, transparent background). Public: OBS needs to load it without logging in |
+| `control.html` | Control panel: scores, players, ads, branding, backup. Needs a login |
+| `remote.html` | Phone remote: big score buttons, players, Live/Replay. Needs a login |
+| `index.html` | Landing page with setup steps |
+
+Overlay URL options: `?demo` shows sample data, and `?bg=1` adds a checkerboard background so you can check the layout in a normal browser.
+
+## How it works
+
+```
+ phone (remote.html) ─┐                      ┌─> overlay.html in OBS (checks every 2 s)
+                      ├─> /api ─> Blob Storage┤
+ PC (control.html) ───┘                      └─> other control panels (checks every 2.5 s)
+        │
+        └─ optional: OBS WebSocket ─> overlay.html (instant)
+```
+
+- `/api` is an Azure Functions app that comes with Static Web Apps ([api/src/index.js](api/src/index.js)). It stores everything in one Blob container: `data.json` holds settings, the current match, players and ads, and `images/<id>` holds photos, ads and the logo.
+- **Reading is public**, because the overlay in OBS needs it. **Saving, uploading and deleting need a login.** The username and password are checked on the server against app settings, and a successful login sets a signed, HttpOnly session cookie that lasts 30 days. Changing the password logs everyone out.
+- OBS connection details (port and password) are saved only in the browser where you enter them.
+- With no API available (for example, a plain local web server), the pages fall back to saving in the browser and skip the login.
+
+## Deploy to Azure
+
+### 1. Storage account (holds your data)
+
+1. Azure portal: **Create a resource → Storage account**.
+   - Performance: **Standard**. Redundancy: **LRS** (cheapest).
+2. Once it's created, open **Security + networking → Access keys** and copy a **Connection string**.
+
+The app creates its own container (`bigboy-overlay`) the first time it runs.
+
+### 2. Static Web App (hosts the site and the API)
+
+1. Push this repository to GitHub.
+2. Azure portal: **Create a resource → Static Web App**.
+   - Plan type: **Free**
+   - Deployment source: **GitHub**, then pick this repository and the `main` branch
+   - Build preset: **Custom**
+   - App location: `/`
+   - Api location: `api`
+   - Output location: *(leave empty)*
+3. Azure adds a GitHub Actions workflow file to the repository and deploys it. Run `git pull` afterwards to get that file locally.
+4. In the Static Web App, open **Settings → Environment variables** (called *Configuration* in some portal versions) and add:
+
+   | Name | Value |
+   | --- | --- |
+   | `STORAGE_CONNECTION_STRING` | the connection string from step 1 |
+   | `ADMIN_USERNAME` | your login name |
+   | `ADMIN_PASSWORD` | your login password |
+   | `SESSION_SECRET` | any long random text (optional, makes sessions harder to forge) |
+
+   Save. The credentials only exist in Azure, never in this repository.
+
+### 3. OBS
+
+1. Add a **Browser** source with the URL `https://<your-site>/overlay.html`, width 1920 and height 1080.
+2. Optional, for instant updates from the PC: **Tools → WebSocket Server Settings**, tick **Enable WebSocket server**. Then in the control panel, go to **Settings → OBS connection** and enter the port and password. Keep the host set to `localhost`, because browsers block `https` pages from connecting to other machines over plain `ws://`.
+3. Optional: **Docks → Custom Browser Docks**, then add `https://<your-site>/control.html` to get the control panel inside OBS.
+
+### 4. Phone
+
+Open `https://<your-site>/remote.html` and log in. On iPhone, use **Share → Add to Home Screen**, and on Android, **⋮ → Add to Home screen**, to get an app-like icon.
+
+## Costs
+
+- Static Web Apps Free plan: free, including the API.
+- Blob Storage: the data is a few MB at most, which costs well under a cent a month. Each check the overlay makes is one storage read. That's about 1,800 reads per streaming hour, which also comes to well under a cent. Even leaving OBS open around the clock is less than a dollar a month.
+
+## Run locally
+
+- **Without the API** (browser storage, no login): serve the folder with any static file server and open `/control.html`.
+- **With the API**: install [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local) and the [Static Web Apps CLI](https://azure.github.io/static-web-apps-cli/) (`npm i -g @azure/static-web-apps-cli`). Copy `api/local.settings.example.json` to `api/local.settings.json` and fill it in. You can use [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite) for storage. Then run `cd api && npm install && cd .. && swa start . --api-location api`.
+
+## Troubleshooting
+
+- **Settings → Storage says "Saved in this browser only".** The API isn't running or isn't reachable. In the Azure portal, check the GitHub Actions deploy log and confirm that **Api location** is `api`.
+- **"Server storage isn't working (500 …)".** The message usually names the missing app setting. Check `STORAGE_CONNECTION_STRING`.
+- **"Login is not set up".** Add `ADMIN_PASSWORD` in the Static Web App's environment variables.
+- **OBS shows old data.** Right-click the Browser source, choose **Properties**, then **Refresh cache of current page**.

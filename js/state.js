@@ -33,6 +33,7 @@ export const SCENES = [
   { id: 'technical', label: 'Technical difficulties', title: 'Technical difficulties', message: 'Please stand by', full: true },
   { id: 'replay', label: 'Instant replay', title: 'Instant replay', message: '' },
   { id: 'overhead', label: 'Overhead', title: 'Overhead', message: '', noText: true },
+  { id: 'overhead-logo', label: 'Overhead + logo', title: 'Overhead', message: '', noText: true },
 ];
 
 function sceneDefaults() {

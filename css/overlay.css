@@ -415,6 +415,34 @@ body.checker {
 .replay-bg { position: absolute; top: 0; left: 0; display: block; }
 .replay-frames { stroke: var(--accent); }
 
+/* Overhead + logo: the logo centered in the space right of the window */
+.side-logo {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1440px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.side-logo img {
+  width: 380px;
+  height: 380px;
+  object-fit: contain;
+}
+.side-logo.logo-white img    { filter: brightness(0) invert(1) drop-shadow(0 10px 30px rgba(0, 0, 0, .6)); }
+.side-logo.logo-original img { filter: drop-shadow(0 10px 30px rgba(0, 0, 0, .6)); }
+.side-logo.logo-badge img {
+  width: 340px;
+  height: 340px;
+  background: #fff;
+  border-radius: 50%;
+  padding: 30px;
+  border: 6px solid var(--accent);
+}
+.side-logo.no-logo img { display: none; }
+
 .replay-bug {
   position: absolute;
   top: 128px;

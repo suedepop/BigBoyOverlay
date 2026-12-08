@@ -75,6 +75,30 @@
     </svg>
   </div>
 
+  <!-- Overhead + logo: one large 16:9 window on the left, 1376x774 at (64,153),
+       and the logo centered in the space on the right. -->
+  <div id="overheadWideStage" class="replay-stage">
+    <svg class="replay-bg" viewBox="0 0 1920 1080" width="1920" height="1080" aria-hidden="true">
+      <defs>
+        <radialGradient id="overheadWideBase" cx="50%" cy="42%" r="75%">
+          <stop offset="0" stop-color="#1d2431"/>
+          <stop offset=".62" stop-color="#0c0f15"/>
+          <stop offset="1" stop-color="#07090c"/>
+        </radialGradient>
+        <radialGradient id="overheadWideGlow" cx="87%" cy="50%" r="35%">
+          <stop offset="0" style="stop-color: var(--accent); stop-opacity: .22"/>
+          <stop offset="1" style="stop-color: var(--accent); stop-opacity: 0"/>
+        </radialGradient>
+      </defs>
+      <path fill-rule="evenodd" fill="url(#overheadWideBase)" d="M0 0H1920V1080H0Z M64 153V927H1440V153Z"/>
+      <path fill-rule="evenodd" fill="url(#overheadWideGlow)" d="M0 0H1920V1080H0Z M64 153V927H1440V153Z"/>
+      <g class="replay-frames" fill="none" stroke-width="4">
+        <rect x="62" y="151" width="1380" height="778"/>
+      </g>
+    </svg>
+    <div class="side-logo" id="sideLogoBox"><img alt="" id="sideLogo"></div>
+  </div>
+
   <!-- Instant replay banner -->
   <div id="replayBug" class="replay-bug">
     <span class="replay-icon"><span></span></span>

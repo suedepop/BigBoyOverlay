@@ -177,6 +177,12 @@ function renderScene(scene, fullScreen, logoSrc) {
 
   $('replayStage').classList.toggle('on', scene === 'replay');
   $('overheadStage').classList.toggle('on', scene === 'overhead');
+  $('overheadWideStage').classList.toggle('on', scene === 'overhead-logo');
+  if (scene === 'overhead-logo') {
+    $('sideLogoBox').className = `side-logo logo-${state.logoStyle || 'white'}${logoSrc ? '' : ' no-logo'}`;
+    const side = $('sideLogo');
+    if (logoSrc && side.getAttribute('src') !== logoSrc) side.src = logoSrc;
+  }
   $('replayBug').classList.toggle('on', scene === 'replay');
   if (scene === 'replay') $('replayText').textContent = state.scenes?.replay?.title || 'Instant replay';
 }

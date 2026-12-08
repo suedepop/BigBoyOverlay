@@ -32,7 +32,7 @@ export const SCENES = [
   { id: 'brb', label: 'Be right back', title: 'We will be right back', message: '', full: true },
   { id: 'technical', label: 'Technical difficulties', title: 'Technical difficulties', message: 'Please stand by', full: true },
   { id: 'replay', label: 'Instant replay', title: 'Instant replay', message: '' },
-  { id: 'overhead', label: 'Overhead', title: 'Overhead', message: '' },
+  { id: 'overhead', label: 'Overhead', title: 'Overhead', message: '', noText: true },
 ];
 
 function sceneDefaults() {

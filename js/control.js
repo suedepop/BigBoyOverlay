@@ -731,10 +731,10 @@ $('#sceneTexts').innerHTML = SCENES.filter(s => s.id !== 'match').map(s => `
       <input type="text" class="st-url" readonly value="${esc(sceneUrl(s.id))}" aria-label="${esc(s.label)} URL">
       <button type="button" class="btn st-copy">Copy</button>
     </div>
-    <div class="row">
+    ${s.noText ? '' : `<div class="row">
       <input type="text" class="st-title" maxlength="60" placeholder="${esc(s.title)}" aria-label="${esc(s.label)} headline">
       ${s.full ? `<input type="text" class="st-message" maxlength="120" placeholder="Message (optional)" aria-label="${esc(s.label)} message">` : ''}
-    </div>
+    </div>`}
   </div>`).join('');
 $('#sceneTexts').addEventListener('click', e => {
   const box = e.target.closest('[data-scene]');
@@ -755,7 +755,8 @@ function renderSettings() {
   const s = S.settings;
   for (const box of $$('#sceneTexts [data-scene]')) {
     const sc = s.scenes[box.dataset.scene];
-    setIfIdle($('.st-title', box), sc.title);
+    const title = $('.st-title', box);
+    if (title) setIfIdle(title, sc.title);
     const msg = $('.st-message', box);
     if (msg) setIfIdle(msg, sc.message);
   }

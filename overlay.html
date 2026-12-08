@@ -52,8 +52,8 @@
     </svg>
   </div>
 
-  <!-- Overhead: same branded screen with one see-through window, the size of the
-       replay's right window, centered: 395x700 at (762,252). -->
+  <!-- Overhead: same branded screen, no banner, one see-through window with the
+       replay's right-window shape (395:700) scaled up and centered: 542x960 at (689,60). -->
   <div id="overheadStage" class="replay-stage">
     <svg class="replay-bg" viewBox="0 0 1920 1080" width="1920" height="1080" aria-hidden="true">
       <defs>
@@ -67,15 +67,15 @@
           <stop offset="1" style="stop-color: var(--accent); stop-opacity: 0"/>
         </radialGradient>
       </defs>
-      <path fill-rule="evenodd" fill="url(#overheadBase)" d="M0 0H1920V1080H0Z M762 252V952H1157V252Z"/>
-      <path fill-rule="evenodd" fill="url(#overheadGlow)" d="M0 0H1920V1080H0Z M762 252V952H1157V252Z"/>
+      <path fill-rule="evenodd" fill="url(#overheadBase)" d="M0 0H1920V1080H0Z M689 60V1020H1231V60Z"/>
+      <path fill-rule="evenodd" fill="url(#overheadGlow)" d="M0 0H1920V1080H0Z M689 60V1020H1231V60Z"/>
       <g class="replay-frames" fill="none" stroke-width="4">
-        <rect x="760" y="250" width="399" height="704"/>
+        <rect x="687" y="58" width="546" height="964"/>
       </g>
     </svg>
   </div>
 
-  <!-- Instant replay / overhead banner -->
+  <!-- Instant replay banner -->
   <div id="replayBug" class="replay-bug">
     <span class="replay-icon"><span></span></span>
     <span class="replay-text" id="replayText">Instant replay</span>

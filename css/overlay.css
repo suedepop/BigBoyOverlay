@@ -472,16 +472,6 @@ body.checker {
 }
 .replay-icon::before { left: 9px; }
 .replay-icon span { left: 23px; }
-
-/* Overhead: a single down-pointing arrow (top-down view) */
-.replay-bug.overhead .replay-icon span { display: none; }
-.replay-bug.overhead .replay-icon::before {
-  top: 19px;
-  left: 14px;
-  border-width: 16px 12px 0 12px;
-  border-color: #111 transparent transparent transparent;
-}
-
 .replay-text {
   font-size: 44px;
   font-weight: 700;

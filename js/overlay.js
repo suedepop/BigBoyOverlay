@@ -177,13 +177,8 @@ function renderScene(scene, fullScreen, logoSrc) {
 
   $('replayStage').classList.toggle('on', scene === 'replay');
   $('overheadStage').classList.toggle('on', scene === 'overhead');
-  const windowed = scene === 'replay' || scene === 'overhead';
-  const bug = $('replayBug');
-  bug.classList.toggle('on', windowed);
-  bug.classList.toggle('overhead', scene === 'overhead');
-  if (windowed) {
-    $('replayText').textContent = state.scenes?.[scene]?.title || SCENES.find(s => s.id === scene).title;
-  }
+  $('replayBug').classList.toggle('on', scene === 'replay');
+  if (scene === 'replay') $('replayText').textContent = state.scenes?.replay?.title || 'Instant replay';
 }
 
 // ---------------------------------------------------------------------------

@@ -183,8 +183,10 @@ function renderScene(scene, fullScreen, logoSrc) {
     const side = $('sideLogo');
     if (logoSrc && side.getAttribute('src') !== logoSrc) side.src = logoSrc;
   }
-  $('replayBug').classList.toggle('on', scene === 'replay');
-  if (scene === 'replay') $('replayText').textContent = state.scenes?.replay?.title || 'Instant replay';
+  $('replayWideStage').classList.toggle('on', scene === 'replay-wide');
+  const replay = scene === 'replay' || scene === 'replay-wide';
+  $('replayBug').classList.toggle('on', replay);
+  if (replay) $('replayText').textContent = state.scenes?.[scene]?.title || 'Instant replay';
 }
 
 // ---------------------------------------------------------------------------

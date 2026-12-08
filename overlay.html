@@ -52,6 +52,28 @@
     </svg>
   </div>
 
+  <!-- Instant replay 16:9: banner plus one centered 16:9 window, 1360x765 at (280,252). -->
+  <div id="replayWideStage" class="replay-stage">
+    <svg class="replay-bg" viewBox="0 0 1920 1080" width="1920" height="1080" aria-hidden="true">
+      <defs>
+        <radialGradient id="replayWideBase" cx="50%" cy="42%" r="75%">
+          <stop offset="0" stop-color="#1d2431"/>
+          <stop offset=".62" stop-color="#0c0f15"/>
+          <stop offset="1" stop-color="#07090c"/>
+        </radialGradient>
+        <radialGradient id="replayWideGlow" cx="50%" cy="45%" r="55%">
+          <stop offset="0" style="stop-color: var(--accent); stop-opacity: .2"/>
+          <stop offset="1" style="stop-color: var(--accent); stop-opacity: 0"/>
+        </radialGradient>
+      </defs>
+      <path fill-rule="evenodd" fill="url(#replayWideBase)" d="M0 0H1920V1080H0Z M280 252V1017H1640V252Z"/>
+      <path fill-rule="evenodd" fill="url(#replayWideGlow)" d="M0 0H1920V1080H0Z M280 252V1017H1640V252Z"/>
+      <g class="replay-frames" fill="none" stroke-width="4">
+        <rect x="278" y="250" width="1364" height="769"/>
+      </g>
+    </svg>
+  </div>
+
   <!-- Overhead: same branded screen, no banner, one see-through window with the
        replay's right-window shape (395:700) scaled up and centered: 542x960 at (689,60). -->
   <div id="overheadStage" class="replay-stage">

@@ -24,7 +24,7 @@ export function newMatch(fields = {}) {
 /**
  * Overlay scenes, each at its own URL (overlay.html?scene=<id>) for its own OBS scene.
  * `match` is the plain scoreboard (overlay.html); the full-screen scenes cover the
- * camera; `replay` is the scoreboard plus an Instant Replay banner.
+ * camera; `replay` and `overhead` are branded screens with see-through windows.
  */
 export const SCENES = [
   { id: 'match', label: 'Scoreboard' },
@@ -32,6 +32,7 @@ export const SCENES = [
   { id: 'brb', label: 'Be right back', title: 'We will be right back', message: '', full: true },
   { id: 'technical', label: 'Technical difficulties', title: 'Technical difficulties', message: 'Please stand by', full: true },
   { id: 'replay', label: 'Instant replay', title: 'Instant replay', message: '' },
+  { id: 'overhead', label: 'Overhead', title: 'Overhead', message: '' },
 ];
 
 function sceneDefaults() {

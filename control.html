@@ -59,6 +59,7 @@
           <span>Replay date</span>
           <input id="replayDate" type="date">
         </label>
+        <label class="toggle doubles-toggle"><input type="checkbox" id="doubles"><span>Doubles (2 players per side)</span></label>
         <div class="row ads-summary">
           <span class="hint" id="matchAdsSummary"></span>
           <button class="btn small" id="editActiveAds">Choose ads</button>
@@ -261,17 +262,30 @@
         <span>Replay date</span>
         <input id="mdDate" type="date">
       </label>
+      <label class="toggle doubles-toggle"><input type="checkbox" id="mdDoubles"><span>Doubles (2 players per side)</span></label>
       <div class="md-players">
         <div class="md-player" data-side="p1">
-          <b>Player 1</b>
-          <select class="md-pick" aria-label="Player 1 from library"></select>
-          <input type="text" class="md-name" placeholder="Player 1 name" maxlength="40" aria-label="Player 1 name">
+          <b class="md-side-label">Player 1</b>
+          <div class="md-slot" data-slot="1">
+            <select class="md-pick" aria-label="Player 1 from library"></select>
+            <input type="text" class="md-name" placeholder="Player 1 name" maxlength="40" aria-label="Player 1 name">
+          </div>
+          <div class="md-slot" data-slot="2">
+            <select class="md-pick" aria-label="Player 1 partner from library"></select>
+            <input type="text" class="md-name" placeholder="Partner name" maxlength="40" aria-label="Player 1 partner name">
+          </div>
           <label class="inline">Race to <input type="number" class="md-target" min="1" max="99"></label>
         </div>
         <div class="md-player" data-side="p2">
-          <b>Player 2</b>
-          <select class="md-pick" aria-label="Player 2 from library"></select>
-          <input type="text" class="md-name" placeholder="Player 2 name" maxlength="40" aria-label="Player 2 name">
+          <b class="md-side-label">Player 2</b>
+          <div class="md-slot" data-slot="1">
+            <select class="md-pick" aria-label="Player 2 from library"></select>
+            <input type="text" class="md-name" placeholder="Player 2 name" maxlength="40" aria-label="Player 2 name">
+          </div>
+          <div class="md-slot" data-slot="2">
+            <select class="md-pick" aria-label="Player 2 partner from library"></select>
+            <input type="text" class="md-name" placeholder="Partner name" maxlength="40" aria-label="Player 2 partner name">
+          </div>
           <label class="inline">Race to <input type="number" class="md-target" min="1" max="99"></label>
         </div>
       </div>

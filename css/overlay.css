@@ -122,6 +122,13 @@ body.checker {
 .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .player.no-photo .photo { display: none; }
 
+/* Doubles: a second photo next to the first, and two names stacked */
+.player .photo2 { display: none; border-radius: 0; }
+.player.two-photos .photo { width: 80px; }
+.player.two-photos .photo2 { display: block; }
+.p1.two-photos .photo2 { border-left: 2px solid var(--panel); }
+.p2.two-photos .photo2 { border-right: 2px solid var(--panel); }
+
 .info {
   flex: 1;
   min-width: 0;
@@ -141,6 +148,12 @@ body.checker {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.name2 { display: none; }
+.player.doubles .name2 { display: block; }
+.player.doubles .info { padding: 0 20px; }
+.player.doubles .name { font-size: 32px; line-height: 1.08; }
+.player.doubles .race { margin-top: 2px; font-size: 16px; }
 
 .race {
   margin-top: 4px;

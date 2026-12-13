@@ -89,15 +89,26 @@ function fitText(el, max, min, wrap = false) {
 function renderPlayer(side) {
   const p = state[side];
   const el = $(side);
-  const nameEl = el.querySelector('.name');
+  const doubles = !!state.doubles;
+  el.classList.toggle('doubles', doubles);
+  const [nameEl, name2El] = el.querySelectorAll('.name');
   nameEl.textContent = p.name || '';
-  fitText(nameEl, 42, 24);
+  name2El.textContent = doubles ? p.name2 || '' : '';
+  if (doubles) {
+    fitText(nameEl, 32, 18);
+    fitText(name2El, 32, 18);
+  } else {
+    fitText(nameEl, 42, 24);
+  }
 
   el.querySelector('.race b').textContent = p.target;
-  const photo = p.photo && assets[p.photo];
-  el.classList.toggle('no-photo', !photo);
-  const img = el.querySelector('.photo img');
-  if (photo && img.getAttribute('src') !== photo) img.src = photo;
+  // Photos fill the slots from the outside in, so one photo always sits at the edge.
+  const photos = [p.photo, doubles ? p.photo2 : null].map(id => id && assets[id]).filter(Boolean);
+  el.classList.toggle('no-photo', !photos.length);
+  el.classList.toggle('two-photos', photos.length === 2);
+  el.querySelectorAll('.photo img').forEach((img, i) => {
+    if (photos[i] && img.getAttribute('src') !== photos[i]) img.src = photos[i];
+  });
 
   const scoreEl = el.querySelector('.score');
   scoreEl.textContent = p.score;
@@ -160,7 +171,8 @@ function renderScene(scene, fullScreen, logoSrc) {
     fitText($('sceneTitle'), 124, 64, true);
     $('sceneMessage').textContent = text.message || '';
 
-    const names = [state.p1?.name, state.p2?.name].filter(n => String(n || '').trim());
+    const team = p => [p?.name, state.doubles ? p?.name2 : ''].filter(n => String(n || '').trim()).join(' & ');
+    const names = [team(state.p1), team(state.p2)].filter(Boolean);
     $('sceneMatchTitle').textContent = state.title || '';
     const players = $('sceneMatchPlayers');
     players.replaceChildren();
@@ -249,16 +261,18 @@ function showAd(src) {
 }
 
 // ---------------------------------------------------------------------------
-// Demo data (?demo) for checking the layout in a browser
+// Demo data (?demo, or ?demo=doubles) for checking the layout in a browser
 // ---------------------------------------------------------------------------
 
 function demoPayload() {
+  const doubles = params.get('demo') === 'doubles';
   return {
     v: 1,
     state: {
       title: 'Saturday 9-Ball Open · Semifinal',
       mode: 'live',
       replayDate: '',
+      doubles,
       showBoard: true,
       position: 'bottom',
       scale: 1,
@@ -268,8 +282,8 @@ function demoPayload() {
       showAds: false,
       adSize: 250,
       scenes: Object.fromEntries(SCENES.filter(s => s.id !== 'match').map(s => [s.id, { title: s.title, message: s.message }])),
-      p1: { name: 'Shane Example', photo: null, score: 6, target: 7 },
-      p2: { name: 'Alex Sample', photo: null, score: 3, target: 5 },
+      p1: { name: 'Shane Example', name2: doubles ? 'Jordan Placeholder' : '', photo: null, photo2: null, score: 6, target: 7 },
+      p2: { name: 'Alex Sample', name2: doubles ? 'Sam Demo' : '', photo: null, photo2: null, score: 3, target: 5 },
       ads: [],
     },
     assets: {},

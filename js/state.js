@@ -7,18 +7,40 @@ export function today() {
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-/** A blank match. `adIds: null` means "use the ads switched on in the library". */
+/**
+ * A blank match. `adIds: null` means "use the ads switched on in the library".
+ * In doubles each side also has a partner: `playerId2` / `name2`.
+ */
 export function newMatch(fields = {}) {
   return {
     id: uid(),
     title: '',
     mode: 'live',
     replayDate: today(),
-    p1: { playerId: null, name: 'Player 1', score: 0, target: 7 },
-    p2: { playerId: null, name: 'Player 2', score: 0, target: 7 },
+    doubles: false,
+    p1: { playerId: null, name: 'Player 1', playerId2: null, name2: '', score: 0, target: 7 },
+    p2: { playerId: null, name: 'Player 2', playerId2: null, name2: '', score: 0, target: 7 },
     adIds: null,
     ...fields,
   };
+}
+
+/** The keys of a side's first player (slot 1) or doubles partner (slot 2). */
+export const slotKeys = slot => (slot === 2 ? ['playerId2', 'name2'] : ['playerId', 'name']);
+
+/** A side's player names: one in singles, two in doubles (from the library when linked). */
+export function sideNames(m, side, players = []) {
+  const ms = m[side];
+  const one = slot => {
+    const [idKey, nameKey] = slotKeys(slot);
+    return ((ms[idKey] && players.find(p => p.id === ms[idKey])?.name) || ms[nameKey] || '').trim();
+  };
+  return m.doubles ? [one(1), one(2)] : [one(1)];
+}
+
+/** "Alex" in singles, "Alex & Sam" in doubles. */
+export function sideLabel(m, side, players = []) {
+  return sideNames(m, side, players).filter(Boolean).join(' & ') || '?';
 }
 
 /**
@@ -71,6 +93,7 @@ function normalizeMatch(m, fallback = {}) {
   const out = { ...base, ...fallback, ...m };
   if (!out.id) out.id = base.id;
   for (const side of ['p1', 'p2']) out[side] = { ...base[side], ...out[side] };
+  out.doubles = !!out.doubles;
   if (out.adIds !== null && !Array.isArray(out.adIds)) out.adIds = null;
   return out;
 }
@@ -119,8 +142,7 @@ export function activateMatch(S, id) {
 
 export function matchLabel(m, players = []) {
   if (m.title?.trim()) return m.title.trim();
-  const name = side => (m[side].playerId && players.find(p => p.id === m[side].playerId)?.name) || m[side].name || '?';
-  return `${name('p1')} vs ${name('p2')}`;
+  return `${sideLabel(m, 'p1', players)} vs ${sideLabel(m, 'p2', players)}`;
 }
 
 /** The ads a match rotates: its own picks, or the ones switched on in the library. */
@@ -147,10 +169,16 @@ export function buildPayload(data, v = Date.now()) {
 
   const side = key => {
     const ms = m[key];
-    const p = ms.playerId && data.players.find(x => x.id === ms.playerId);
-    let photo = null;
-    if (p?.photo) { photo = 'player:' + p.id; assets[photo] = p.photo; }
-    return { name: p ? p.name : ms.name, photo, score: ms.score, target: ms.target };
+    const photoOf = id => {
+      const p = id && data.players.find(x => x.id === id);
+      if (!p?.photo) return null;
+      assets['player:' + p.id] = p.photo;
+      return 'player:' + p.id;
+    };
+    const [name, name2] = sideNames(m, key, data.players);
+    const out = { name, photo: photoOf(ms.playerId), score: ms.score, target: ms.target };
+    if (m.doubles) Object.assign(out, { name2, photo2: photoOf(ms.playerId2) });
+    return out;
   };
 
   const ads = adsForMatch(m, data.ads).filter(a => a.image).map(a => {
@@ -163,6 +191,7 @@ export function buildPayload(data, v = Date.now()) {
     title: m.title,
     mode: m.mode,
     replayDate: m.replayDate,
+    doubles: m.doubles,
     showBoard: s.showBoard,
     position: s.position,
     scale: s.scale,

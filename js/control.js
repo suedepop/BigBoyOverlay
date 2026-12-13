@@ -2,7 +2,7 @@ import { ObsClient, publishLocal, OBS_EVENT } from './sync.js';
 import { processImage, readFile } from './image.js';
 import {
   defaults, withDefaults, buildPayload, today, KEYS, uid, SCENES,
-  newMatch, listMatches, activateMatch, matchLabel, adsForMatch,
+  newMatch, listMatches, activateMatch, matchLabel, adsForMatch, slotKeys, sideLabel,
 } from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
@@ -115,18 +115,28 @@ $$('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.data
 // Match tab
 // ---------------------------------------------------------------------------
 
+// One player slot: slot 1 is the player, slot 2 the doubles partner.
+function slotHTML(label, slot) {
+  const who = slot === 2 ? `${label} partner` : label;
+  return `
+    <div class="slot" data-slot="${slot}"${slot === 2 ? ' hidden' : ''}>
+      <div class="card-head">
+        <img class="avatar" alt="" hidden>
+        <h3 class="slot-label">${slot === 2 ? 'Partner' : label}</h3>
+        <select class="pick" aria-label="${who} from library"></select>
+      </div>
+      <div class="row">
+        <input type="text" class="name" placeholder="${slot === 2 ? 'Partner name' : 'Player name'}" maxlength="40" aria-label="${who} name">
+        <button class="btn small save-player" title="Add this name to the player library">Save</button>
+      </div>
+    </div>`;
+}
+
 function playerCardHTML(side, label) {
   return `
-  <section class="card player-card" data-side="${side}">
-    <div class="card-head">
-      <img class="avatar" alt="" hidden>
-      <h3>${label}</h3>
-      <select class="pick" aria-label="${label} from library"></select>
-    </div>
-    <div class="row">
-      <input type="text" class="name" placeholder="Player name" maxlength="40" aria-label="${label} name">
-      <button class="btn small save-player" title="Add this name to the player library">Save</button>
-    </div>
+  <section class="card player-card" data-side="${side}" data-label="${label}">
+    ${slotHTML(label, 1)}
+    ${slotHTML(label, 2)}
     <div class="score-row">
       <button class="btn score-btn minus" aria-label="${label} score down">−</button>
       <div class="score-val" aria-live="polite">0</div>
@@ -150,29 +160,33 @@ $$('.player-card', matchPlayers).forEach(card => {
   const side = card.dataset.side;
   const m = () => S.match[side];
 
-  $('.pick', card).addEventListener('change', e => {
-    const id = e.target.value || null;
-    if (!id && m().playerId) m().name = playerById(m().playerId)?.name || m().name;
-    m().playerId = id;
-    renderMatch();
-    save('match');
-  });
-  $('.name', card).addEventListener('input', e => {
-    m().name = e.target.value;
-    $('.save-player', card).hidden = !e.target.value.trim();
-    save('match');
-  });
-  $('.save-player', card).addEventListener('click', () => {
-    const name = m().name.trim();
-    if (!name) return;
-    const existing = S.players.find(p => p.name.toLowerCase() === name.toLowerCase());
-    const player = existing || { id: uid(), name, photo: null };
-    if (!existing) S.players.push(player);
-    m().playerId = player.id;
-    renderAll();
-    save('players', 'match');
-    toast(existing ? `Using saved player ${name}` : `${name} saved to library`);
-  });
+  for (const box of $$('.slot', card)) {
+    const [idKey, nameKey] = slotKeys(Number(box.dataset.slot));
+    $('.pick', box).addEventListener('change', e => {
+      const id = e.target.value || null;
+      if (!id && m()[idKey]) m()[nameKey] = playerById(m()[idKey])?.name || m()[nameKey];
+      m()[idKey] = id;
+      renderMatch();
+      save('match');
+    });
+    $('.name', box).addEventListener('input', e => {
+      m()[nameKey] = e.target.value;
+      $('.save-player', box).hidden = !e.target.value.trim();
+      renderMatchPicker();
+      save('match');
+    });
+    $('.save-player', box).addEventListener('click', () => {
+      const name = String(m()[nameKey] || '').trim();
+      if (!name) return;
+      const existing = S.players.find(p => p.name.toLowerCase() === name.toLowerCase());
+      const player = existing || { id: uid(), name, photo: null };
+      if (!existing) S.players.push(player);
+      m()[idKey] = player.id;
+      renderAll();
+      save('players', 'match');
+      toast(existing ? `Using saved player ${name}` : `${name} saved to library`);
+    });
+  }
   $('.minus', card).addEventListener('click', () => changeScore(side, -1));
   $('.plus', card).addEventListener('click', () => changeScore(side, +1));
   $('.target', card).addEventListener('input', e => {
@@ -189,6 +203,11 @@ $$('#mode button').forEach(b => b.addEventListener('click', () => {
   save('match');
 }));
 $('#replayDate').addEventListener('input', e => { S.match.replayDate = e.target.value; save('match'); });
+$('#doubles').addEventListener('change', e => {
+  S.match.doubles = e.target.checked;
+  renderMatch();
+  save('match');
+});
 
 // Which match is on air
 $('#activeMatch').addEventListener('change', e => putOnAir(e.target.value));
@@ -256,23 +275,32 @@ function renderMatch() {
   const options = '<option value="">Custom name…</option>' +
     sorted.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
 
+  $('#doubles').checked = mt.doubles;
   for (const side of ['p1', 'p2']) {
     const card = $(`.player-card[data-side=${side}]`);
     const m = S.match[side];
-    const player = m.playerId && playerById(m.playerId);
+    const label = mt.doubles ? card.dataset.label.replace('Player', 'Team') : card.dataset.label;
+    $('.slot[data-slot="1"] .slot-label', card).textContent = label;
 
-    const pick = $('.pick', card);
-    if (pick.innerHTML !== options) pick.innerHTML = options;
-    pick.value = player ? player.id : '';
+    for (const box of $$('.slot', card)) {
+      const slot = Number(box.dataset.slot);
+      box.hidden = slot === 2 && !mt.doubles;
+      const [idKey, nameKey] = slotKeys(slot);
+      const player = m[idKey] && playerById(m[idKey]);
 
-    const nameInput = $('.name', card);
-    nameInput.disabled = !!player;
-    setIfIdle(nameInput, player ? player.name : m.name);
-    $('.save-player', card).hidden = !!player || !String(m.name || '').trim();
+      const pick = $('.pick', box);
+      if (pick.innerHTML !== options) pick.innerHTML = options;
+      pick.value = player ? player.id : '';
 
-    const avatar = $('.avatar', card);
-    avatar.hidden = !player?.photo;
-    if (player?.photo && avatar.getAttribute('src') !== player.photo) avatar.src = player.photo;
+      const nameInput = $('.name', box);
+      nameInput.disabled = !!player;
+      setIfIdle(nameInput, player ? player.name : m[nameKey]);
+      $('.save-player', box).hidden = !!player || !String(m[nameKey] || '').trim();
+
+      const avatar = $('.avatar', box);
+      avatar.hidden = !player?.photo;
+      if (player?.photo && avatar.getAttribute('src') !== player.photo) avatar.src = player.photo;
+    }
 
     $('.score-val', card).textContent = m.score;
     setIfIdle($('.target', card), m.target);
@@ -293,7 +321,7 @@ previewFrame.addEventListener('load', () => { if (store) publish(); });
 // Matches tab
 // ---------------------------------------------------------------------------
 
-const sideName = ms => (ms.playerId && playerById(ms.playerId)?.name) || ms.name || '?';
+const sideName = (m, side) => sideLabel(m, side, S.players);
 
 function renderMatches() {
   const list = listMatches(S);
@@ -305,7 +333,7 @@ function renderMatches() {
     <li data-id="${esc(m.id)}" class="${onAir ? 'on-air' : ''}">
       <div class="grow match-info">
         <div class="match-name">${onAir ? '<span class="onair-tag">On air</span>' : ''}${esc(matchLabel(m, S.players))}</div>
-        <div class="hint">${esc(sideName(m.p1))} <b>${m.p1.score}–${m.p2.score}</b> ${esc(sideName(m.p2))} · race ${m.p1.target}/${m.p2.target} · ${esc(when)} · ${esc(adsSummary(m))}</div>
+        <div class="hint">${esc(sideName(m, "p1"))} <b>${m.p1.score}–${m.p2.score}</b> ${esc(sideName(m, "p2"))} · ${m.doubles ? "Doubles · " : ""}race ${m.p1.target}/${m.p2.target} · ${esc(when)} · ${esc(adsSummary(m))}</div>
       </div>
       ${onAir ? '' : '<button class="btn small primary mair">Put on air</button>'}
       <button class="btn small medit">Edit</button>
@@ -369,15 +397,23 @@ function renderDraft() {
   const sorted = [...S.players].sort((a, b) => a.name.localeCompare(b.name));
   const options = '<option value="">Custom name…</option>' +
     sorted.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('#mdDoubles').checked = draft.doubles;
   for (const box of $$('.md-player', dlg)) {
     const ms = draft[box.dataset.side];
-    const player = ms.playerId && playerById(ms.playerId);
-    const pick = $('.md-pick', box);
-    pick.innerHTML = options;
-    pick.value = player ? player.id : '';
-    const name = $('.md-name', box);
-    name.value = player ? player.name : ms.name;
-    name.disabled = !!player;
+    const n = box.dataset.side === 'p1' ? 1 : 2;
+    $('.md-side-label', box).textContent = `${draft.doubles ? 'Team' : 'Player'} ${n}`;
+    for (const slotEl of $$('.md-slot', box)) {
+      const slot = Number(slotEl.dataset.slot);
+      slotEl.hidden = slot === 2 && !draft.doubles;
+      const [idKey, nameKey] = slotKeys(slot);
+      const player = ms[idKey] && playerById(ms[idKey]);
+      const pick = $('.md-pick', slotEl);
+      pick.innerHTML = options;
+      pick.value = player ? player.id : '';
+      const name = $('.md-name', slotEl);
+      name.value = player ? player.name : ms[nameKey] || '';
+      name.disabled = !!player;
+    }
     $('.md-target', box).value = ms.target;
   }
   renderDraftAds();
@@ -405,15 +441,19 @@ $$('#mdMode button').forEach(b => b.addEventListener('click', () => {
   renderDraft();
 }));
 $('#mdDate').addEventListener('input', e => { draft.replayDate = e.target.value; });
+$('#mdDoubles').addEventListener('change', e => { draft.doubles = e.target.checked; renderDraft(); });
 for (const box of $$('.md-player', dlg)) {
   const ms = () => draft[box.dataset.side];
-  $('.md-pick', box).addEventListener('change', e => {
-    const id = e.target.value || null;
-    if (!id && ms().playerId) ms().name = playerById(ms().playerId)?.name || ms().name;
-    ms().playerId = id;
-    renderDraft();
-  });
-  $('.md-name', box).addEventListener('input', e => { ms().name = e.target.value; });
+  for (const slotEl of $$('.md-slot', box)) {
+    const [idKey, nameKey] = slotKeys(Number(slotEl.dataset.slot));
+    $('.md-pick', slotEl).addEventListener('change', e => {
+      const id = e.target.value || null;
+      if (!id && ms()[idKey]) ms()[nameKey] = playerById(ms()[idKey])?.name || ms()[nameKey];
+      ms()[idKey] = id;
+      renderDraft();
+    });
+    $('.md-name', slotEl).addEventListener('input', e => { ms()[nameKey] = e.target.value; });
+  }
   $('.md-target', box).addEventListener('change', e => {
     ms().target = clampInt(e.target.value, 1, 99, ms().target);
     e.target.value = ms().target;
@@ -563,7 +603,9 @@ $('#playerList').addEventListener('click', e => {
     // Matches that used this player keep the name as a custom name.
     for (const m of [S.match, ...S.matches]) {
       for (const side of ['p1', 'p2']) {
-        if (m[side].playerId === p.id) { m[side].playerId = null; m[side].name = p.name; }
+        for (const [idKey, nameKey] of [slotKeys(1), slotKeys(2)]) {
+          if (m[side][idKey] === p.id) { m[side][idKey] = null; m[side][nameKey] = p.name; }
+        }
       }
     }
     renderAll();

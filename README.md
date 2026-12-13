@@ -12,7 +12,7 @@ An OBS overlay for streaming pool matches, with a password-protected control pan
 
 ## Matches
 
-Create, edit, copy and delete matches on the **Matches** tab. Each match has its own title, Live/Replay and date, players, race-to numbers, scores and ads. One match is on air at a time: pick it on the Match tab or the phone remote, and the overlay switches. The OBS URL never changes.
+Create, edit, copy and delete matches on the **Matches** tab. Each match has its own title, Live/Replay and date, players, race-to numbers, scores and ads. Switch on **Doubles** for two players per side: each side gets a partner, and the scoreboard shows both names (and both photos when they have one). One match is on air at a time: pick it on the Match tab or the phone remote, and the overlay switches. The OBS URL never changes.
 
 ## Pages
 

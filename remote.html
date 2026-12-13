@@ -29,11 +29,20 @@
     </section>
 
     <section class="r-player" data-side="p1">
-      <div class="r-head">
-        <img class="r-photo" alt="" hidden>
-        <select class="r-pick" aria-label="Player 1"></select>
+      <div class="r-slot" data-slot="1">
+        <div class="r-head">
+          <img class="r-photo" alt="" hidden>
+          <select class="r-pick" aria-label="Player 1"></select>
+        </div>
+        <input type="text" class="r-name" placeholder="Player 1 name" maxlength="40" aria-label="Player 1 name">
       </div>
-      <input type="text" class="r-name" placeholder="Player 1 name" maxlength="40" aria-label="Player 1 name">
+      <div class="r-slot" data-slot="2" hidden>
+        <div class="r-head">
+          <img class="r-photo" alt="" hidden>
+          <select class="r-pick" aria-label="Player 1 partner"></select>
+        </div>
+        <input type="text" class="r-name" placeholder="Partner name" maxlength="40" aria-label="Player 1 partner name">
+      </div>
       <div class="r-score-row">
         <button class="r-btn r-minus" aria-label="Player 1 score down">−</button>
         <div class="r-score">0</div>
@@ -48,11 +57,20 @@
     </section>
 
     <section class="r-player" data-side="p2">
-      <div class="r-head">
-        <img class="r-photo" alt="" hidden>
-        <select class="r-pick" aria-label="Player 2"></select>
+      <div class="r-slot" data-slot="1">
+        <div class="r-head">
+          <img class="r-photo" alt="" hidden>
+          <select class="r-pick" aria-label="Player 2"></select>
+        </div>
+        <input type="text" class="r-name" placeholder="Player 2 name" maxlength="40" aria-label="Player 2 name">
       </div>
-      <input type="text" class="r-name" placeholder="Player 2 name" maxlength="40" aria-label="Player 2 name">
+      <div class="r-slot" data-slot="2" hidden>
+        <div class="r-head">
+          <img class="r-photo" alt="" hidden>
+          <select class="r-pick" aria-label="Player 2 partner"></select>
+        </div>
+        <input type="text" class="r-name" placeholder="Partner name" maxlength="40" aria-label="Player 2 partner name">
+      </div>
       <div class="r-score-row">
         <button class="r-btn r-minus" aria-label="Player 2 score down">−</button>
         <div class="r-score">0</div>
@@ -76,6 +94,7 @@
         <button class="btn" id="swap">⇄ Swap</button>
         <button class="btn" id="reset">Reset scores</button>
         <label class="toggle"><input type="checkbox" id="showBoard"><span>Scoreboard on</span></label>
+        <label class="toggle"><input type="checkbox" id="doubles"><span>Doubles</span></label>
       </div>
     </section>
   </main>

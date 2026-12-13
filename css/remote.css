@@ -29,6 +29,8 @@ body.remote { -webkit-tap-highlight-color: transparent; }
   border-radius: 14px;
   padding: 12px;
 }
+.r-slot[hidden] { display: none; }
+.r-slot[data-slot="2"] { padding-top: 8px; border-top: 1px dashed var(--line); }
 .r-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .r-photo { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; }
 .r-pick { flex: 1; min-width: 0; font-size: 16px; padding: 9px; }

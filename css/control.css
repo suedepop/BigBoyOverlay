@@ -185,6 +185,12 @@ kbd { background: var(--card-2); border: 1px solid var(--line); border-radius: 4
 .player-card select { flex: 1; min-width: 0; }
 .player-card .row { margin-bottom: 8px; }
 .player-card .name { flex: 1; }
+.player-card .slot[data-slot="2"] { padding-top: 10px; border-top: 1px dashed var(--line); }
+.player-card .slot-label { min-width: 0; }
+.doubles-toggle { margin: 2px 0 10px; font-size: 13px; }
+.md-slot { display: flex; flex-direction: column; gap: 6px; }
+.md-slot[hidden] { display: none; }
+.md-slot[data-slot="2"] { padding-top: 6px; border-top: 1px dashed var(--line); }
 
 .score-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
 .score-btn { width: 56px; height: 56px; font-size: 28px; font-weight: 700; padding: 0; }

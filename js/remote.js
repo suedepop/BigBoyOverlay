@@ -1,5 +1,5 @@
 // Phone remote: change scores, players and the match on air from anywhere.
-import { withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel } from './state.js';
+import { withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel, slotKeys } from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
 import { publishLocal } from './sync.js';
@@ -60,17 +60,20 @@ function wirePlayer(card) {
   $('.r-tplus', card).addEventListener('click', () => target(1));
   $('.r-tminus', card).addEventListener('click', () => target(-1));
 
-  $('.r-pick', card).addEventListener('change', e => {
-    const id = e.target.value || null;
-    if (!id && m().playerId) m().name = playerById(m().playerId)?.name || m().name;
-    m().playerId = id;
-    render();
-    save('match');
-  });
-  $('.r-name', card).addEventListener('input', e => {
-    m().name = e.target.value;
-    save('match');
-  });
+  for (const box of $$('.r-slot', card)) {
+    const [idKey, nameKey] = slotKeys(Number(box.dataset.slot));
+    $('.r-pick', box).addEventListener('change', e => {
+      const id = e.target.value || null;
+      if (!id && m()[idKey]) m()[nameKey] = playerById(m()[idKey])?.name || m()[nameKey];
+      m()[idKey] = id;
+      render();
+      save('match');
+    });
+    $('.r-name', box).addEventListener('input', e => {
+      m()[nameKey] = e.target.value;
+      save('match');
+    });
+  }
 }
 $$('.r-player').forEach(wirePlayer);
 
@@ -92,6 +95,11 @@ $('#activeMatch').addEventListener('change', e => {
 
 $('#replayDate').addEventListener('input', e => { S.match.replayDate = e.target.value; save('match'); });
 $('#showBoard').addEventListener('change', e => { S.settings.showBoard = e.target.checked; save('settings'); });
+$('#doubles').addEventListener('change', e => {
+  S.match.doubles = e.target.checked;
+  render();
+  save('match');
+});
 $('#swap').addEventListener('click', () => {
   [S.match.p1, S.match.p2] = [S.match.p2, S.match.p1];
   render();
@@ -114,16 +122,21 @@ function render() {
 
   for (const card of $$('.r-player')) {
     const m = S.match[card.dataset.side];
-    const player = m.playerId && playerById(m.playerId);
-    const pick = $('.r-pick', card);
-    if (pick.innerHTML !== options) pick.innerHTML = options;
-    pick.value = player ? player.id : '';
-    const name = $('.r-name', card);
-    name.hidden = !!player;
-    setIfIdle(name, m.name);
-    const photo = $('.r-photo', card);
-    photo.hidden = !player?.photo;
-    if (player?.photo && photo.getAttribute('src') !== player.photo) photo.src = player.photo;
+    for (const box of $$('.r-slot', card)) {
+      const slot = Number(box.dataset.slot);
+      box.hidden = slot === 2 && !S.match.doubles;
+      const [idKey, nameKey] = slotKeys(slot);
+      const player = m[idKey] && playerById(m[idKey]);
+      const pick = $('.r-pick', box);
+      if (pick.innerHTML !== options) pick.innerHTML = options;
+      pick.value = player ? player.id : '';
+      const name = $('.r-name', box);
+      name.hidden = !!player;
+      setIfIdle(name, m[nameKey]);
+      const photo = $('.r-photo', box);
+      photo.hidden = !player?.photo;
+      if (player?.photo && photo.getAttribute('src') !== player.photo) photo.src = player.photo;
+    }
     $('.r-score', card).textContent = m.score;
     $('.r-target', card).textContent = m.target;
   }
@@ -132,6 +145,7 @@ function render() {
   $('#replayDate').hidden = S.match.mode !== 'replay';
   setIfIdle($('#replayDate'), S.match.replayDate);
   $('#showBoard').checked = S.settings.showBoard;
+  $('#doubles').checked = S.match.doubles;
 
   const matchOptions = listMatches(S).map(m =>
     `<option value="${esc(m.id)}">${esc(matchLabel(m, S.players))}</option>`).join('');

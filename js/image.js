@@ -59,3 +59,29 @@ export async function processImage(file, { square = false, max }) {
   const hasAlpha = file.type === 'image/png' || file.type === 'image/webp';
   return hasAlpha ? canvas.toDataURL('image/webp', 0.92) : canvas.toDataURL('image/jpeg', 0.88);
 }
+
+/**
+ * True for a light logo on a transparent background (like a white logo saved as PNG):
+ * enough see-through pixels, and the visible ones mostly light. Ads like that get a
+ * dark glow on the overlay so they stand out on bright video.
+ */
+export async function looksLightOnTransparent(src) {
+  try {
+    const img = await loadImage(src);
+    const n = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = n;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, n, n);
+    const px = ctx.getImageData(0, 0, n, n).data;
+    let clear = 0, seen = 0, light = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 128) { clear++; continue; }
+      seen++;
+      if (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2] > 190) light++;
+    }
+    return clear > n * n * 0.1 && seen > 0 && light / seen > 0.6;
+  } catch {
+    return false;
+  }
+}

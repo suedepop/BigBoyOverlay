@@ -1,5 +1,5 @@
 import { ObsClient, publishLocal, OBS_EVENT } from './sync.js';
-import { processImage, readFile } from './image.js';
+import { processImage, readFile, looksLightOnTransparent } from './image.js';
 import {
   defaults, withDefaults, buildPayload, today, KEYS, uid, SCENES,
   newMatch, listMatches, activateMatch, matchLabel, adsForMatch, slotKeys, sideLabel,
@@ -927,8 +927,10 @@ $('#adUpload').addEventListener('change', async e => {
   let added = 0;
   for (const file of files) {
     try {
-      const image = await uploadImage(file, { max: 1200 });
-      S.ads.push({ id: uid(), name: file.name.replace(/\.[^.]+$/, ''), image, enabled: true, duration: null });
+      const dataUrl = await processImage(file, { max: 1200 });
+      const glow = await looksLightOnTransparent(dataUrl); // white logos get the glow to start with
+      const image = await store.storeImage(dataUrl);
+      S.ads.push({ id: uid(), name: file.name.replace(/\.[^.]+$/, ''), image, enabled: true, duration: null, glow });
       added++;
     } catch (err) { toast(err.message, true); }
   }
@@ -948,8 +950,9 @@ function renderAds() {
   $('#adList').innerHTML = S.ads.length ? S.ads.map((a, i) => `
     <li data-id="${esc(a.id)}" class="${a.enabled ? '' : 'off'}">
       <label class="toggle" title="Include in rotation"><input type="checkbox" class="aenabled" ${a.enabled ? 'checked' : ''}></label>
-      <div class="thumb ad-thumb"><img src="${esc(a.image)}" alt=""></div>
+      <div class="thumb ad-thumb${a.glow ? ' glow' : ''}"><img src="${esc(a.image)}" alt=""></div>
       <input type="text" class="grow aname" value="${esc(a.name)}" maxlength="60" aria-label="Ad name">
+      <label class="inline" title="Dark outer glow, for white logos on a transparent background"><input type="checkbox" class="aglow" ${a.glow ? 'checked' : ''}> Glow</label>
       <label class="inline" title="Seconds on screen (blank = default)">Sec <input type="number" class="aduration" min="3" max="600" value="${a.duration ?? ''}" placeholder="${S.settings.adInterval}"></label>
       <button class="btn small aup" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button>
       <button class="btn small adown" ${i === S.ads.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
@@ -965,6 +968,9 @@ $('#adList').addEventListener('change', e => {
   if (e.target.classList.contains('aenabled')) {
     ad.enabled = e.target.checked;
     renderAll();
+  } else if (e.target.classList.contains('aglow')) {
+    ad.glow = e.target.checked;
+    li.querySelector('.ad-thumb').classList.toggle('glow', ad.glow);
   } else if (e.target.classList.contains('aname')) {
     ad.name = e.target.value.trim() || ad.name;
   } else if (e.target.classList.contains('aduration')) {

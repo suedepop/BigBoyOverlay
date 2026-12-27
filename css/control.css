@@ -480,3 +480,6 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--car
 .ap-fields .ap-image { min-width: 0; font-size: 12px; color: var(--muted); }
 .ap-product-actions { display: flex; gap: 6px; flex: none; }
 .ap-add { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+
+/* Ad thumbnails preview the glow the overlay adds */
+.thumb.ad-thumb.glow img { filter: drop-shadow(0 0 1px rgba(0, 0, 0, .9)) drop-shadow(0 0 4px rgba(0, 0, 0, .7)); }

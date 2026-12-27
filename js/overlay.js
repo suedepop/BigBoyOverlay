@@ -401,7 +401,7 @@ function updateAds() {
 
   // Ads only rotate on the main overlay, not on the scene screens.
   const list = state.showAds && SCENE === 'match' ? (state.ads || []).filter(a => assets[a.id]) : [];
-  const signature = list.map(a => `${a.id}:${a.duration}:${assets[a.id].length}`).join('|') + '@' + size;
+  const signature = list.map(a => `${a.id}:${a.duration}:${a.glow ? 1 : 0}:${assets[a.id].length}`).join('|') + '@' + size;
   if (signature === adSignature) return;
   adSignature = signature;
 
@@ -425,19 +425,23 @@ function nextAd() {
   if (!adList.length) return;
   adIndex = (adIndex + 1) % adList.length;
   const ad = adList[adIndex];
-  showAd(assets[ad.id]);
+  showAd(assets[ad.id], !!ad.glow);
   adTimer = setTimeout(nextAd, Math.max(3, Number(ad.duration) || 15) * 1000);
 }
 
-function showAd(src) {
+function showAd(src, glow) {
   const front = adImgs[adFront];
   const back = adImgs[1 - adFront];
+  if (front.classList.contains('on') && front.getAttribute('src') === src) {
+    front.classList.toggle('glow', glow); // already showing: just the glow may have changed
+    return;
+  }
+  back.classList.toggle('glow', glow);
   const reveal = () => {
     back.classList.add('on');
     if (front !== back) front.classList.remove('on');
     adFront = 1 - adFront;
   };
-  if (front.classList.contains('on') && front.getAttribute('src') === src) return; // already showing
   if (back.getAttribute('src') === src && back.complete) { reveal(); return; }
   back.onload = reveal;
   back.onerror = () => { back.onerror = null; };

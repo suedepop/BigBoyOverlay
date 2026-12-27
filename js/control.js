@@ -6,7 +6,7 @@ import {
   GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, formatStart, raceText,
   newAdPage, newProduct, formatPrice,
   teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, setSheetSub, swapSides, swapHome, sheetStarted,
-  canUseSets, setsOn, setsInfo, setSets, setsMessage, scoreText, isMixed, mixedGame, switchMixed,
+  canUseSets, setsOn, setsInfo, setSets, setsMessage, setsValue, scoreText, isMixed, mixedGame, switchMixed,
 } from './state.js';
 import { PROMO_SIZES, drawPromo, defaultHeadline, randomBackground } from './promo.js';
 import { openStore } from './store.js';
@@ -298,7 +298,7 @@ $('#mixEvery').addEventListener('change', e => {
 });
 $('#sets').addEventListener('change', e => {
   if (S.match.setLog.length && Number(e.target.value) === 1
-    && !confirm('Turning sets off drops the sets already played. Continue?')) { e.target.value = S.match.sets; return; }
+    && !confirm('Turning sets off drops the sets already played. Continue?')) { e.target.value = setsValue(S.match); return; }
   setSets(S.match, e.target.value);
   renderMatch();
   save('match');
@@ -380,10 +380,10 @@ function renderMatch() {
   $('#doublesRow').hidden = !!fmt;
   const sets = setsOn(mt) ? setsInfo(mt) : null;
   $('#setsRow').hidden = !canUseSets(mt);
-  $('#sets').value = String(mt.sets);
+  $('#sets').value = setsValue(mt);
   $('#setsSummary').textContent = !sets ? ''
     : [...mt.setLog.map((x, i) => `Set ${i + 1}: ${x.p1}–${x.p2}`),
-      sets.over ? 'Match over' : sets.setOver ? `Set ${sets.number} won, next game starts set ${sets.number + 1}` : `Playing set ${sets.number}`].join(' · ');
+      sets.over ? (sets.winner ? 'Match over' : 'Match tied') : sets.setOver ? `Set ${sets.number} won, next game starts set ${sets.number + 1}` : `Playing set ${sets.number}`].join(' · ');
   $('#mixRow').hidden = !isMixed(mt);
   if (isMixed(mt)) {
     const now = mixedGame(mt);
@@ -608,7 +608,7 @@ function renderDraft() {
   const fmt = teamFormat(draft);
   $('#mdDoublesRow').hidden = !!fmt;
   $('#mdSetsRow').hidden = !canUseSets(draft);
-  $('#mdSets').value = String(draft.sets);
+  $('#mdSets').value = setsValue(draft);
   $('#mdMixRow').hidden = !isMixed(draft);
   $('#mdMixFirst').value = draft.mix.first;
   $('#mdMixEvery').value = draft.mix.every;

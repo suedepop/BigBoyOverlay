@@ -559,6 +559,26 @@ function sceneDefaults() {
   return out;
 }
 
+// Instant replay macro: rewind the replay scene's Dynamic Delay filter to the start of its
+// buffer, put the scene live, and after the replay go back to the scene that was live before.
+//   scene   '' = the first OBS scene with "replay" in its name
+//   seconds 0 = as long as the delay buffer (10 s if the scene has no Dynamic Delay filter)
+//   slow    play the replay at the filter's slow-motion speed
+export const REPLAY_DEFAULTS = { scene: '', seconds: 0, slow: false };
+
+/** The OBS scene the instant replay uses, from the scenes OBS has ('' if none fits). */
+export function replayScene(settings, scenes) {
+  const want = settings?.replay?.scene;
+  if (want && scenes.includes(want)) return want;
+  return scenes.find(n => /replay/i.test(n)) || '';
+}
+
+/** The replay length set by hand, in seconds, or 0 for "as long as the delay buffer". */
+export function replaySeconds(settings) {
+  const n = Number(settings?.replay?.seconds) || 0;
+  return n > 0 ? Math.min(120, Math.max(2, Math.round(n))) : 0;
+}
+
 export function defaults() {
   return {
     settings: {
@@ -574,6 +594,7 @@ export function defaults() {
       sheetPos: 'left',       // BCA team matches: score sheet grid 'left' | 'right' | 'off'
       store: { ...STORE_DEFAULTS }, // store ad pages: default seconds and the banner text
       youtube: '@bigboytourneys', // promo images: "Watch live on YouTube" with this channel ('' = leave it off)
+      replay: { ...REPLAY_DEFAULTS }, // instant replay macro (see replayScene)
       scenes: sceneDefaults(),
     },
     match: newMatch({ id: 'match-1' }), // the match on air
@@ -627,6 +648,7 @@ export function withDefaults(raw) {
   for (const id of Object.keys(scenes)) scenes[id] = { ...scenes[id], ...out.settings.scenes?.[id] };
   out.settings.scenes = scenes;
   out.settings.store = { ...STORE_DEFAULTS, ...out.settings.store };
+  out.settings.replay = { ...REPLAY_DEFAULTS, ...out.settings.replay };
   out.adPages = out.adPages.filter(p => p && typeof p === 'object').map(normalizeAdPage);
   delete out.settings.scene; // scenes used to be switched here; each now has its own URL
   return out;

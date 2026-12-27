@@ -299,6 +299,72 @@ app.http('deleteImage', {
   },
 });
 
+// ---------------------------------------------------------------------------
+// OBS scene relay: two tiny blobs, so a scene switch is one small write and the
+// control panel in OBS can check often (data.json is larger, and every save rewrites it).
+//   obs/command  { id, scene, action }    a scene to put live (or an instant replay), from any device
+//   obs/state    { scenes, live }         OBS's scenes, from the control panel in OBS
+// The server stamps each write with `at`, and each read with `now`, so the age of the
+// state doesn't depend on any device's clock. Logged-in only.
+// ---------------------------------------------------------------------------
+
+const OBS_BLOBS = { command: 'obs-command.json', state: 'obs-state.json' };
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+function cleanObs(which, v) {
+  if (!v || typeof v !== 'object') return null;
+  if (which === 'command') return { id: str(v.id, 40), scene: str(v.scene, 200), action: str(v.action, 20) }; // action: '' | 'replay' | 'replay-stop'
+  const scenes = Array.isArray(v.scenes) ? v.scenes.slice(0, 200).map(s => str(s, 200)) : [];
+  return { scenes, live: str(v.live, 200) };
+}
+
+// GET /api/obs/{command|state}
+app.http('obsGet', {
+  route: 'obs/{which}',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const name = OBS_BLOBS[request.params.which];
+    if (!name) return json(404, { error: 'Not found' });
+    if (!isAdmin(request)) return forbidden();
+    try {
+      const blob = (await getContainer()).getBlockBlobClient(name);
+      let value = null;
+      try {
+        value = JSON.parse((await blob.downloadToBuffer()).toString('utf8'));
+      } catch (err) {
+        if (err.statusCode !== 404) throw err;
+      }
+      return json(200, { value, now: Date.now() });
+    } catch (err) { return errorResponse(context, err); }
+  },
+});
+
+// PUT /api/obs/{command|state}  body: { value }
+app.http('obsPut', {
+  route: 'obs/{which}',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const which = request.params.which;
+    const name = OBS_BLOBS[which];
+    if (!name) return json(404, { error: 'Not found' });
+    if (!isAdmin(request)) return forbidden();
+    let body;
+    try { body = await request.json(); } catch { return json(400, { error: 'Body must be JSON.' }); }
+    const value = cleanObs(which, body?.value);
+    if (!value) return json(400, { error: 'Body must contain "value".' });
+    value.at = Date.now();
+    try {
+      const text = JSON.stringify(value);
+      await (await getContainer()).getBlockBlobClient(name).upload(text, Buffer.byteLength(text), {
+        blobHTTPHeaders: { blobContentType: 'application/json' },
+      });
+      return json(200, { at: value.at });
+    } catch (err) { return errorResponse(context, err); }
+  },
+});
+
 // GET /api/product?url=<store link>  ->  { url, name, price, image }
 // Reads a product from a bigboytourneys.com store page for the ad pages (browsers can't
 // read another site's pages themselves). Logged-in only, and only store links.

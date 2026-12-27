@@ -23,6 +23,16 @@
   <main class="remote-main">
     <p class="banner" id="banner" hidden></p>
 
+    <section class="r-scenes" id="rScenes" hidden>
+      <span class="r-label">OBS scenes</span>
+      <p class="r-scenes-off" id="rScenesOff">Not connected to OBS. On the OBS computer, open the control panel (in OBS: Docks → Custom Browser Docks) and connect it under Settings → OBS connection. The scene and replay buttons then show up here.</p>
+      <div class="r-scene-list" id="rSceneList"></div>
+      <div class="r-replay" id="rReplay" hidden>
+        <button class="r-replay-go" id="rReplayGo">▶ Instant replay</button>
+        <button class="r-replay-stop" id="rReplayStop" hidden>■ End</button>
+      </div>
+    </section>
+
     <section class="r-top">
       <label class="r-label" for="activeMatch">Match on air</label>
       <select id="activeMatch" class="r-match"></select>

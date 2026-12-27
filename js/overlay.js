@@ -121,7 +121,7 @@ function renderPlayer(side) {
   el.classList.toggle('sets-game', !!sets);
   if (sets) {
     el.classList.add('running-count');
-    el.querySelector('.sets-of b').textContent = sets.count;
+    el.querySelector('.sets-of').innerHTML = sets.all ? ` · <b>${sets.count}</b> sets` : ` · Best of <b>${sets.count}</b>`;
     el.classList.toggle('set-won', p.points >= p.target);
     const box = el.querySelector('.points');
     if (prevGames[side] !== null && p.points > prevGames[side]) {
@@ -160,7 +160,7 @@ function renderPlayer(side) {
   const target = Number(p.target) || 0;
   // Stage 1 has no race: the winner is the team ahead once every game is played
   const other = state[side === 'p1' ? 'p2' : 'p1'];
-  el.classList.toggle('winner', sets ? p.score >= sets.need : allPlayed
+  el.classList.toggle('winner', sets ? sets.winner === side : allPlayed
     ? team.current < 0 && p.score > other.score
     : target > 0 && p.score >= target);
   // "Hill" (one game out) is pool talk for racks; it doesn't fit straight pool points or snooker.

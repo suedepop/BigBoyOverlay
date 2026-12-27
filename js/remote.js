@@ -3,7 +3,7 @@ import {
   withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel, slotKeys,
   GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, sideLabel, raceText,
   teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, swapSides, sheetStarted,
-  canUseSets, setsOn, setsInfo, setSets, setsMessage, isMixed, mixedGame, switchMixed,
+  canUseSets, setsOn, setsInfo, setSets, setsMessage, setsValue, isMixed, mixedGame, switchMixed,
 } from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
@@ -136,7 +136,7 @@ $('#mixSwitch').addEventListener('click', () => {
 });
 $('#sets').addEventListener('change', e => {
   if (S.match.setLog.length && Number(e.target.value) === 1
-    && !confirm('Turning sets off drops the sets already played. Continue?')) { e.target.value = S.match.sets; return; }
+    && !confirm('Turning sets off drops the sets already played. Continue?')) { e.target.value = setsValue(S.match); return; }
   setSets(S.match, e.target.value);
   render();
   save('match');
@@ -220,7 +220,7 @@ function render() {
   $('#doublesRow').hidden = !!fmt;
   const sets = setsOn(S.match) ? setsInfo(S.match) : null;
   $('#setsRow').hidden = !canUseSets(S.match);
-  $('#sets').value = String(S.match.sets);
+  $('#sets').value = setsValue(S.match);
   $('#mixSwitch').hidden = !isMixed(S.match);
   if (isMixed(S.match)) $('#mixSwitch').textContent = `Now ${mixedGame(S.match)}-Ball · ⇄`;
 

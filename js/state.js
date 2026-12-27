@@ -104,14 +104,21 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
 // ---------------------------------------------------------------------------
 // Sets: a match of several sets, each a race to the side's game target.
-//   m.sets   = how many sets the match is best of (1 = a single race, no sets)
-//   m.setLog = finished sets: [{ p1: games, p2: games, w: 'p1' | 'p2' }]
+//   m.sets    = how many sets (1 = a single race, no sets)
+//   m.setsAll = false: best of m.sets, the match ends when a side has won more than half;
+//               true: every set is played (2 or 3 sets), and the side with more sets wins,
+//               or with sets level, the side with more games in all (else a tie)
+//   m.setLog  = finished sets: [{ p1: games, p2: games, w: 'p1' | 'p2' }]
 // The side's `score` is its games in the set being played. A set ends when a side
 // reaches its race; the score stays up until the next game is scored, which starts
-// the next set. The match ends when a side has won more than half the sets.
+// the next set.
 // ---------------------------------------------------------------------------
 
-export const SET_OPTIONS = [1, 3, 5, 7, 9];
+export const SET_OPTIONS = [1, 3, 5, 7, 9];  // best of
+export const SETS_ALL_OPTIONS = [2, 3];      // every set played
+
+/** The Sets dropdown value for a match: '1', '3' … for best of, 'a2' / 'a3' for every set played. */
+export const setsValue = m => (m.setsAll ? `a${m.sets}` : String(m.sets));
 
 // ---------------------------------------------------------------------------
 // 8/9 Ball Mixed: the game changes between 8-Ball and 9-Ball every game, or every set.
@@ -149,15 +156,28 @@ export const setsOn = m => canUseSets(m) && m.sets > 1;
 /** The side that has won the set being played (reached its race), or ''. */
 const setWinner = m => (m.p1.score >= m.p1.target ? 'p1' : m.p2.score >= m.p2.target ? 'p2' : '');
 
-/** Sets won by each side, the set being played, and whether the match is over. */
+/**
+ * Sets won by each side, games won in all sets, the set being played, whether the match
+ * is over, and its winner ('p1', 'p2', or '' while it's on or after a tie).
+ */
 export function setsInfo(m) {
   const won = { p1: 0, p2: 0 };
+  const games = { p1: m.p1.score, p2: m.p2.score };
   const log = setsOn(m) ? m.setLog : [];
-  for (const x of log) won[x.w]++;
+  for (const x of log) { won[x.w]++; games.p1 += x.p1; games.p2 += x.p2; }
   const cur = setsOn(m) ? setWinner(m) : '';
   if (cur) won[cur]++;
   const need = Math.floor(m.sets / 2) + 1;
-  return { count: m.sets, need, won, number: log.length + 1, setOver: !!cur, over: won.p1 >= need || won.p2 >= need };
+  const ahead = t => (t.p1 > t.p2 ? 'p1' : t.p2 > t.p1 ? 'p2' : '');
+  let over, winner = '';
+  if (m.setsAll) {
+    over = log.length + (cur ? 1 : 0) >= m.sets;
+    if (over) winner = ahead(won) || ahead(games);
+  } else {
+    over = won.p1 >= need || won.p2 >= need;
+    if (over) winner = ahead(won);
+  }
+  return { count: m.sets, all: !!m.setsAll, need, won, games, number: log.length + 1, setOver: !!cur, over, winner };
 }
 
 /**
@@ -167,18 +187,29 @@ export function setsInfo(m) {
 export function setsMessage(m, before, nameOf) {
   if (!setsOn(m)) return '';
   const after = setsInfo(m);
-  const side = ['p1', 'p2'].find(k => after.won[k] > before.won[k]);
-  if (!side) return '';
   const { p1, p2 } = after.won;
-  return after.over
-    ? `${nameOf(side)} wins the match, ${Math.max(p1, p2)}–${Math.min(p1, p2)} in sets`
-    : `${nameOf(side)} wins set ${after.number} (${m.p1.score}–${m.p2.score})`;
+  const hi = t => Math.max(t.p1, t.p2), lo = t => Math.min(t.p1, t.p2);
+  if (after.over && !before.over) {
+    if (!after.winner) return `Match tied: sets ${p1}–${p2}, games ${after.games.p1}–${after.games.p2}`;
+    return p1 !== p2
+      ? `${nameOf(after.winner)} wins the match, ${hi(after.won)}–${lo(after.won)} in sets`
+      : `${nameOf(after.winner)} wins the match on games, ${hi(after.games)}–${lo(after.games)} (sets ${p1}–${p2})`;
+  }
+  const side = ['p1', 'p2'].find(k => after.won[k] > before.won[k]);
+  return side ? `${nameOf(side)} wins set ${after.number} (${m.p1.score}–${m.p2.score})` : '';
 }
 
-/** Change how many sets a match is best of. Turning sets off drops the finished sets. */
+/**
+ * Change the sets: a dropdown value ('1', '3' … best of; 'a2' / 'a3' every set played).
+ * Turning sets off drops the finished sets.
+ */
 export function setSets(m, value) {
-  const n = parseInt(value, 10);
-  m.sets = SET_OPTIONS.includes(n) ? n : 1;
+  const v = String(value);
+  const all = v.startsWith('a');
+  const n = parseInt(all ? v.slice(1) : v, 10);
+  const ok = (all ? SETS_ALL_OPTIONS : SET_OPTIONS).includes(n);
+  m.sets = ok ? n : 1;
+  m.setsAll = ok && all;
   if (m.sets === 1) m.setLog = [];
 }
 
@@ -294,7 +325,8 @@ export function raceText(m) {
   const fmt = teamFormat(m);
   if (fmt?.allPlayed) return `${fmt.games.length} games`;
   const race = `Race to ${m.p1.target === m.p2.target ? m.p1.target : `${m.p1.target}/${m.p2.target}`}`;
-  return setsOn(m) ? `${race} · Best of ${m.sets} sets` : race;
+  if (!setsOn(m)) return race;
+  return m.setsAll ? `${race} · ${m.sets} sets` : `${race} · Best of ${m.sets} sets`;
 }
 
 /** "4–2", or in a sets match "Sets 1–0 · 4–2" (sets won, then games in this set). */
@@ -435,6 +467,7 @@ export function newMatch(fields = {}) {
     game: GAME_TYPES[0].id,
     doubles: false,
     mix: { first: '8', every: 'game' }, // 8/9 Ball Mixed (see mixedGame)
+    setsAll: false, // true: every set is played (see setsInfo)
     sets: 1,        // best of this many sets; 1 = a single race (see setsInfo)
     setLog: [],     // finished sets
     p1: side('Player 1'),
@@ -559,7 +592,8 @@ function normalizeMatch(m, fallback = {}) {
   if (!out.id) out.id = base.id;
   for (const side of ['p1', 'p2']) out[side] = { ...base[side], ...out[side] };
   out.doubles = !!out.doubles;
-  if (!SET_OPTIONS.includes(out.sets)) out.sets = 1;
+  out.setsAll = !!out.setsAll && SETS_ALL_OPTIONS.includes(out.sets);
+  if (!out.setsAll && !SET_OPTIONS.includes(out.sets)) out.sets = 1;
   out.mix = { first: out.mix?.first === '9' ? '9' : '8', every: out.mix?.every === 'set' ? 'set' : 'game' };
   out.setLog = Array.isArray(out.setLog)
     ? out.setLog.filter(x => x && (x.w === 'p1' || x.w === 'p2')).map(x => ({ p1: Number(x.p1) || 0, p2: Number(x.p2) || 0, w: x.w }))
@@ -725,7 +759,7 @@ export function buildPayload(data, v = Date.now()) {
     p1: side('p1'),
     p2: side('p2'),
     team,
-    sets: sets && { count: sets.count, need: sets.need, number: sets.number, setOver: sets.setOver, over: sets.over },
+    sets: sets && { count: sets.count, all: sets.all, number: sets.number, setOver: sets.setOver, over: sets.over, winner: sets.winner },
     sheetPos: s.sheetPos || 'left',
     ads,
     store: storePayload(data),

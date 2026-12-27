@@ -546,7 +546,7 @@ export function defaults() {
     match: newMatch({ id: 'match-1' }), // the match on air
     matches: [],   // every saved match; the on-air one is kept up to date in `match`
     players: [],   // { id, name, photo }
-    ads: [],       // { id, name, image, enabled, duration }
+    ads: [],       // { id, name, image, enabled, duration, glow }
     adPages: [],   // store ad pages (see newAdPage)
   };
 }
@@ -701,7 +701,7 @@ export function buildPayload(data, v = Date.now()) {
   const ads = adsForMatch(m, data.ads).filter(a => a.image).map(a => {
     const id = 'ad:' + a.id;
     assets[id] = a.image;
-    return { id, duration: a.duration || s.adInterval };
+    return { id, duration: a.duration || s.adInterval, glow: !!a.glow };
   });
 
   const state = {

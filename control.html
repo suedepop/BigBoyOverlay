@@ -69,6 +69,15 @@
           <input id="replayDate" type="date">
         </label>
         <label class="toggle doubles-toggle" id="doublesRow"><input type="checkbox" id="doubles"><span>Doubles (2 players per side)</span></label>
+        <div class="row sets-row" id="setsRow">
+          <label class="inline">Sets <select id="sets"><option value="1">No sets (one race)</option><option value="3">Best of 3 sets</option><option value="5">Best of 5 sets</option><option value="7">Best of 7 sets</option><option value="9">Best of 9 sets</option></select></label>
+          <span class="hint" id="setsSummary"></span>
+        </div>
+        <div class="row mix-row" id="mixRow">
+          <span class="mix-now">Now playing <b id="mixNow"></b></span>
+          <button class="btn small" id="mixSwitch"></button>
+          <label class="inline" id="mixEveryRow">Switch every <select id="mixEvery"><option value="game">game</option><option value="set">set</option></select></label>
+        </div>
         <div class="row ads-summary">
           <span class="hint" id="matchAdsSummary"></span>
           <button class="btn small" id="editActiveAds">Choose ads</button>
@@ -342,6 +351,12 @@
         <input id="mdDate" type="date">
       </label>
       <label class="toggle doubles-toggle" id="mdDoublesRow"><input type="checkbox" id="mdDoubles"><span>Doubles (2 players per side)</span></label>
+      <label class="inline sets-row" id="mdSetsRow">Sets <select id="mdSets"><option value="1">No sets (one race)</option><option value="3">Best of 3 sets</option><option value="5">Best of 5 sets</option><option value="7">Best of 7 sets</option><option value="9">Best of 9 sets</option></select> <span class="hint">each set is a race to the number below</span></label>
+      <div class="row mix-row" id="mdMixRow">
+        <label class="inline">First game <select id="mdMixFirst"><option value="8">8-Ball</option><option value="9">9-Ball</option></select></label>
+        <label class="inline" id="mdMixEveryRow">Switch every <select id="mdMixEvery"><option value="game">game</option><option value="set">set</option></select></label>
+        <span class="hint">8-Ball and 9-Ball take turns</span>
+      </div>
       <div class="row md-home-row" id="mdHomeRow" hidden>
         <span class="hint">Home team: <b id="mdHomeName"></b></span>
         <button type="button" class="btn small" id="mdSwapHome">⇄ Swap home / visiting team</button>

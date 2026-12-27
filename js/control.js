@@ -6,6 +6,7 @@ import {
   GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, formatStart, raceText,
   newAdPage, newProduct, formatPrice,
   teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, setSheetSub, swapSides, swapHome, sheetStarted,
+  canUseSets, setsOn, setsInfo, setSets, setsMessage, scoreText, isMixed, mixedGame, switchMixed,
 } from './state.js';
 import { PROMO_SIZES, drawPromo, defaultHeadline, randomBackground } from './promo.js';
 import { openStore } from './store.js';
@@ -143,6 +144,7 @@ function playerCardHTML(side, label) {
   <section class="card player-card" data-side="${side}" data-label="${label}">
     ${slotHTML(label, 1)}
     ${slotHTML(label, 2)}
+    <div class="sets-line" hidden>Sets won <b class="sets-val">0</b> · games this set below</div>
     <div class="score-row">
       <button class="btn score-btn minus" aria-label="${label} score down">−</button>
       <div class="score-val" aria-live="polite">0</div>
@@ -190,10 +192,14 @@ matchPlayers.innerHTML = playerCardHTML('p1', 'Player 1') + playerCardHTML('p2',
 
 function changeScore(side, delta) {
   const wasOver = sheetOver();
+  const sets = setsInfo(S.match);
   addScore(S.match, side, delta);
   renderMatch();
   save('match');
   noteSheetEnd(wasOver);
+  const note = setsMessage(S.match, sets, k => sideLabel(S.match, k, S.players));
+  const next = isMixed(S.match) && delta > 0 && !setsInfo(S.match).over ? `Next game: ${mixedGame(S.match)}-Ball` : '';
+  if (note || next) toast([note, next].filter(Boolean).join(' · '));
 }
 
 $$('.player-card', matchPlayers).forEach(card => {
@@ -279,6 +285,24 @@ $('#doubles').addEventListener('change', e => {
   renderMatch();
   save('match');
 });
+$('#mixSwitch').addEventListener('click', () => {
+  switchMixed(S.match);
+  renderMatch();
+  save('match');
+  toast(`Now playing ${mixedGame(S.match)}-Ball`);
+});
+$('#mixEvery').addEventListener('change', e => {
+  S.match.mix.every = e.target.value;
+  renderMatch();
+  save('match');
+});
+$('#sets').addEventListener('change', e => {
+  if (S.match.setLog.length && Number(e.target.value) === 1
+    && !confirm('Turning sets off drops the sets already played. Continue?')) { e.target.value = S.match.sets; return; }
+  setSets(S.match, e.target.value);
+  renderMatch();
+  save('match');
+});
 
 // Which match is on air
 $('#activeMatch').addEventListener('change', e => putOnAir(e.target.value));
@@ -354,6 +378,20 @@ function renderMatch() {
   const fmt = teamFormat(mt);
   $('#game').value = game.id;
   $('#doublesRow').hidden = !!fmt;
+  const sets = setsOn(mt) ? setsInfo(mt) : null;
+  $('#setsRow').hidden = !canUseSets(mt);
+  $('#sets').value = String(mt.sets);
+  $('#setsSummary').textContent = !sets ? ''
+    : [...mt.setLog.map((x, i) => `Set ${i + 1}: ${x.p1}–${x.p2}`),
+      sets.over ? 'Match over' : sets.setOver ? `Set ${sets.number} won, next game starts set ${sets.number + 1}` : `Playing set ${sets.number}`].join(' · ');
+  $('#mixRow').hidden = !isMixed(mt);
+  if (isMixed(mt)) {
+    const now = mixedGame(mt);
+    $('#mixNow').textContent = `${now}-Ball`;
+    $('#mixSwitch').textContent = `⇄ Play ${now === '8' ? 9 : 8}-Ball now`;
+    $('#mixEveryRow').hidden = !sets;
+    $('#mixEvery').value = mt.mix.every;
+  }
   const libraryNames = sorted.map(p => `<option value="${esc(p.name)}"></option>`).join('');
   if ($('#libraryNames').innerHTML !== libraryNames) $('#libraryNames').innerHTML = libraryNames;
   for (const side of ['p1', 'p2']) {
@@ -387,6 +425,8 @@ function renderMatch() {
     }
 
     $('.score-val', card).textContent = m.score;
+    $('.sets-line', card).hidden = !sets;
+    if (sets) $('.sets-val', card).textContent = sets.won[side];
     const counts = $('.frame-points', card);
     const balls = game.scoring === 'balls';
     counts.hidden = game.scoring !== 'frames' && !balls;
@@ -395,7 +435,7 @@ function renderMatch() {
     $('.points-val', card).textContent = m.points || 0;
     $('.ball-race-row', counts).hidden = !balls;
     if (balls) setIfIdle($('.ball-target', counts), m.ballTarget);
-    $('.race-label', card).textContent = `Race to (${raceUnit[game.scoring]})`;
+    $('.race-label', card).textContent = sets ? 'Race to (games per set)' : `Race to (${raceUnit[game.scoring]})`;
     $('.race-row', card).hidden = !!fmt?.allPlayed; // stage 1: every game is played
     const target = $('.target', card);
     target.max = limits.targetMax;
@@ -494,7 +534,7 @@ function renderMatches() {
     <li data-id="${esc(m.id)}" class="${onAir ? 'on-air' : ''}">
       <div class="grow match-info">
         <div class="match-name">${onAir ? '<span class="onair-tag">On air</span>' : ''}${esc(matchLabel(m, S.players))}${starts ? `<span class="match-start">${esc(starts)}</span>` : ''}</div>
-        <div class="hint">${esc(sideName(m, "p1"))} <b>${m.p1.score}–${m.p2.score}</b> ${esc(sideName(m, "p2"))} · ${esc(gameType(m.game).label)} · ${m.doubles ? "Doubles · " : ""}${esc(raceText(m).toLowerCase())} · ${esc(when)} · ${esc(adsSummary(m))}</div>
+        <div class="hint">${esc(sideName(m, "p1"))} <b>${esc(scoreText(m))}</b> ${esc(sideName(m, "p2"))} · ${esc(gameType(m.game).label)} · ${m.doubles ? "Doubles · " : ""}${esc(raceText(m).toLowerCase())} · ${esc(when)} · ${esc(adsSummary(m))}</div>
       </div>
       ${onAir ? '' : '<button class="btn small primary mair">Put on air</button>'}
       <button class="btn small medit">Edit</button>
@@ -567,6 +607,12 @@ function renderDraft() {
   $('#mdDoubles').checked = draft.doubles;
   const fmt = teamFormat(draft);
   $('#mdDoublesRow').hidden = !!fmt;
+  $('#mdSetsRow').hidden = !canUseSets(draft);
+  $('#mdSets').value = String(draft.sets);
+  $('#mdMixRow').hidden = !isMixed(draft);
+  $('#mdMixFirst').value = draft.mix.first;
+  $('#mdMixEvery').value = draft.mix.every;
+  $('#mdMixEveryRow').hidden = !setsOn(draft);
   $('#mdHomeRow').hidden = !fmt;
   if (fmt) $('#mdHomeName').textContent = draft[draft.sheet.home].name || (draft.sheet.home === 'p1' ? 'Team 1' : 'Team 2');
   for (const box of $$('.md-player', dlg)) {
@@ -629,6 +675,9 @@ $('#mdStart').addEventListener('input', e => { draft.startsAt = e.target.value; 
 $('#mdGame').innerHTML = gameOptions;
 $('#mdGame').addEventListener('change', e => { setGameType(draft, e.target.value); renderDraft(); });
 $('#mdDoubles').addEventListener('change', e => { draft.doubles = e.target.checked; renderDraft(); });
+$('#mdSets').addEventListener('change', e => { setSets(draft, e.target.value); renderDraft(); });
+$('#mdMixFirst').addEventListener('change', e => { draft.mix.first = e.target.value; });
+$('#mdMixEvery').addEventListener('change', e => { draft.mix.every = e.target.value; });
 $('#mdSwapHome').addEventListener('click', () => {
   // The live sheet may have results the dialog's copy doesn't, so check both.
   const live = draft.id === S.match.id ? S.match : null;
@@ -683,6 +732,8 @@ function commitDraft(putAirAfter) {
     if (teamFormat(d) && d.game === S.match.game && !draftHomeSwapped) {
       d.sheet.results = S.match.sheet.results.map((r, i) => ({ ...r, hs: d.sheet.results[i].hs, vs: d.sheet.results[i].vs }));
     }
+    // Sets played so far come from the live match too (dropped if sets were turned off)
+    d.setLog = setsOn(d) && d.game === S.match.game ? structuredClone(S.match.setLog) : [];
     for (const side of ['p1', 'p2']) {
       d[side].score = S.match[side].score;
       d[side].points = d.game === S.match.game ? S.match[side].points : 0;

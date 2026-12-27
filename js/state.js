@@ -41,6 +41,7 @@ export const GAME_TYPES = [
   { id: '8ball', label: '8 Ball', scoring: 'games', target: 7 },
   { id: '9ball', label: '9 Ball', scoring: 'games', target: 9 },
   { id: '10ball', label: '10 Ball', scoring: 'games', target: 7 },
+  { id: 'mixed89', label: '8/9 Ball Mixed', scoring: 'games', target: 7, mixed: true },
   { id: 'straight', label: 'Straight Pool', scoring: 'points', target: 100, targetStep: 5 },
   { id: 'onepocket', label: 'One Pocket', scoring: 'balls', target: 3, ballTarget: 8 },
   { id: 'snooker', label: 'Snooker', scoring: 'frames', target: 4 },
@@ -100,6 +101,108 @@ export function scoreLimits(m) {
 }
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+
+// ---------------------------------------------------------------------------
+// Sets: a match of several sets, each a race to the side's game target.
+//   m.sets   = how many sets the match is best of (1 = a single race, no sets)
+//   m.setLog = finished sets: [{ p1: games, p2: games, w: 'p1' | 'p2' }]
+// The side's `score` is its games in the set being played. A set ends when a side
+// reaches its race; the score stays up until the next game is scored, which starts
+// the next set. The match ends when a side has won more than half the sets.
+// ---------------------------------------------------------------------------
+
+export const SET_OPTIONS = [1, 3, 5, 7, 9];
+
+// ---------------------------------------------------------------------------
+// 8/9 Ball Mixed: the game changes between 8-Ball and 9-Ball every game, or every set.
+//   m.mix = { first: '8' | '9', every: 'game' | 'set' }
+// The game on the table comes from how many games (or sets) have been played.
+// ---------------------------------------------------------------------------
+
+export const isMixed = m => !!gameType(m.game).mixed;
+const otherGame = g => (g === '8' ? '9' : '8');
+
+/** '8' or '9': the game being played now in an 8/9 Ball Mixed match ('' for other game types). */
+export function mixedGame(m) {
+  if (!isMixed(m)) return '';
+  const { first, every } = m.mix;
+  let n;
+  if (setsOn(m) && every === 'set') {
+    n = m.setLog.length + (setsInfo(m).setOver ? 1 : 0); // a won set's next game starts the next set
+  } else {
+    n = m.p1.score + m.p2.score + (setsOn(m) ? m.setLog.reduce((t, x) => t + x.p1 + x.p2, 0) : 0);
+  }
+  return n % 2 ? otherGame(first) : first;
+}
+
+/** Play the other game now (and alternate from there): for when the order changes at the table. */
+export function switchMixed(m) {
+  m.mix.first = otherGame(m.mix.first);
+}
+
+/** Sets are offered for the rack games (8, 9 and 10 Ball). */
+export const canUseSets = m => gameType(m.game).scoring === 'games';
+
+/** True if a match is played in sets. */
+export const setsOn = m => canUseSets(m) && m.sets > 1;
+
+/** The side that has won the set being played (reached its race), or ''. */
+const setWinner = m => (m.p1.score >= m.p1.target ? 'p1' : m.p2.score >= m.p2.target ? 'p2' : '');
+
+/** Sets won by each side, the set being played, and whether the match is over. */
+export function setsInfo(m) {
+  const won = { p1: 0, p2: 0 };
+  const log = setsOn(m) ? m.setLog : [];
+  for (const x of log) won[x.w]++;
+  const cur = setsOn(m) ? setWinner(m) : '';
+  if (cur) won[cur]++;
+  const need = Math.floor(m.sets / 2) + 1;
+  return { count: m.sets, need, won, number: log.length + 1, setOver: !!cur, over: won.p1 >= need || won.p2 >= need };
+}
+
+/**
+ * After a score change in a sets match, what happened to the sets: "Shane wins set 2 (7–5)",
+ * "Shane wins the match, 2–1 in sets", or '' if no set was won. `before` is setsInfo from before.
+ */
+export function setsMessage(m, before, nameOf) {
+  if (!setsOn(m)) return '';
+  const after = setsInfo(m);
+  const side = ['p1', 'p2'].find(k => after.won[k] > before.won[k]);
+  if (!side) return '';
+  const { p1, p2 } = after.won;
+  return after.over
+    ? `${nameOf(side)} wins the match, ${Math.max(p1, p2)}–${Math.min(p1, p2)} in sets`
+    : `${nameOf(side)} wins set ${after.number} (${m.p1.score}–${m.p2.score})`;
+}
+
+/** Change how many sets a match is best of. Turning sets off drops the finished sets. */
+export function setSets(m, value) {
+  const n = parseInt(value, 10);
+  m.sets = SET_OPTIONS.includes(n) ? n : 1;
+  if (m.sets === 1) m.setLog = [];
+}
+
+// +1 game for a side in a sets match; starts the next set if the last one is finished.
+function setGameUp(m, side) {
+  if (setsInfo(m).over) return;
+  const w = setWinner(m);
+  if (w) {
+    m.setLog.push({ p1: m.p1.score, p2: m.p2.score, w });
+    m.p1.score = 0;
+    m.p2.score = 0;
+  }
+  m[side].score = Math.min(m[side].score + 1, m[side].target);
+}
+
+// −1 game. At 0–0 (just after a new set started) it goes back into the last set.
+function setGameDown(m, side) {
+  if (m[side].score > 0) { m[side].score--; return; }
+  if (m.p1.score || m.p2.score || !m.setLog.length) return;
+  const last = m.setLog.pop();
+  m.p1.score = last.p1;
+  m.p2.score = last.p2;
+  m[side].score = Math.max(0, m[side].score - 1);
+}
 
 // ---------------------------------------------------------------------------
 // BCA team score sheets
@@ -190,7 +293,16 @@ export function setSheetSub(m, i, hv, name) {
 export function raceText(m) {
   const fmt = teamFormat(m);
   if (fmt?.allPlayed) return `${fmt.games.length} games`;
-  return `Race to ${m.p1.target === m.p2.target ? m.p1.target : `${m.p1.target}/${m.p2.target}`}`;
+  const race = `Race to ${m.p1.target === m.p2.target ? m.p1.target : `${m.p1.target}/${m.p2.target}`}`;
+  return setsOn(m) ? `${race} · Best of ${m.sets} sets` : race;
+}
+
+/** "4–2", or in a sets match "Sets 1–0 · 4–2" (sets won, then games in this set). */
+export function scoreText(m) {
+  const games = `${m.p1.score}–${m.p2.score}`;
+  if (!setsOn(m)) return games;
+  const { won } = setsInfo(m);
+  return `Sets ${won.p1}–${won.p2} · ${games}`;
 }
 
 /**
@@ -199,6 +311,7 @@ export function raceText(m) {
  */
 export function swapSides(m) {
   [m.p1, m.p2] = [m.p2, m.p1];
+  m.setLog = (m.setLog || []).map(x => ({ p1: x.p2, p2: x.p1, w: x.w === 'p1' ? 'p2' : 'p1' }));
   if (m.sheet) {
     m.sheet.results = m.sheet.results.map(blankResult);
     recountSheet(m);
@@ -237,6 +350,7 @@ export function setGameType(m, id) {
   } else if (wasTeams) {
     resetScores(m);
   }
+  if (!canUseSets(m)) m.setLog = [];
 }
 
 /**
@@ -252,6 +366,10 @@ export function addScore(m, side, delta) {
       m.sheet.results[i].w = delta > 0 ? hv : '';
     }
     recountSheet(m);
+    return;
+  }
+  if (setsOn(m)) {
+    for (let k = 0; k < Math.abs(delta); k++) (delta > 0 ? setGameUp : setGameDown)(m, side);
     return;
   }
   const { min, max } = scoreLimits(m);
@@ -298,6 +416,7 @@ export function setBallTarget(m, side, value) {
 export function resetScores(m) {
   for (const side of ['p1', 'p2']) { m[side].score = 0; m[side].points = 0; }
   if (m.sheet?.results) m.sheet.results = m.sheet.results.map(blankResult);
+  m.setLog = [];
 }
 
 /**
@@ -315,6 +434,9 @@ export function newMatch(fields = {}) {
     startsAt: '',   // start date and time, local ("2027-01-09T19:00"), for listings and promo images
     game: GAME_TYPES[0].id,
     doubles: false,
+    mix: { first: '8', every: 'game' }, // 8/9 Ball Mixed (see mixedGame)
+    sets: 1,        // best of this many sets; 1 = a single race (see setsInfo)
+    setLog: [],     // finished sets
     p1: side('Player 1'),
     p2: side('Player 2'),
     sheet: null,    // BCA team matches: the score sheet (see fitSheet)
@@ -437,6 +559,11 @@ function normalizeMatch(m, fallback = {}) {
   if (!out.id) out.id = base.id;
   for (const side of ['p1', 'p2']) out[side] = { ...base[side], ...out[side] };
   out.doubles = !!out.doubles;
+  if (!SET_OPTIONS.includes(out.sets)) out.sets = 1;
+  out.mix = { first: out.mix?.first === '9' ? '9' : '8', every: out.mix?.every === 'set' ? 'set' : 'game' };
+  out.setLog = Array.isArray(out.setLog)
+    ? out.setLog.filter(x => x && (x.w === 'p1' || x.w === 'p2')).map(x => ({ p1: Number(x.p1) || 0, p2: Number(x.p2) || 0, w: x.w }))
+    : [];
   out.startsAt = typeof out.startsAt === 'string' ? out.startsAt : '';
   out.game = gameType(out.game).id;
   const ballTarget = gameType(out.game).ballTarget;
@@ -548,10 +675,14 @@ export function buildPayload(data, v = Date.now()) {
     const out = { name, photo: photoOf(ms.playerId), score: ms.score, target: ms.target };
     if (m.doubles) Object.assign(out, { name2, photo2: photoOf(ms.playerId2) });
     if (hasPoints(m)) out.points = ms.points || 0;
+    // Sets: the big score is sets won; the games in this set go in the small box
+    if (sets) Object.assign(out, { score: sets.won[key], points: ms.score });
     if (game.scoring === 'balls') out.ballTarget = ms.ballTarget;
     if (cur) out.player = key === m.sheet.home ? cur.home : cur.visitor; // who's at the table now
     return out;
   };
+
+  const sets = setsOn(m) ? setsInfo(m) : null;
 
   // BCA team matches: the score sheet, one row per game
   const fmt = teamFormat(m);
@@ -577,7 +708,7 @@ export function buildPayload(data, v = Date.now()) {
     title: m.title,
     mode: m.mode,
     replayDate: m.replayDate,
-    game: { label: game.label, tab: game.tab || game.label, scoring: game.scoring },
+    game: { label: game.label, tab: isMixed(m) ? `Mixed · ${mixedGame(m)}-Ball` : game.tab || game.label, scoring: game.scoring },
     doubles: m.doubles,
     showBoard: s.showBoard,
     position: s.position,
@@ -594,6 +725,7 @@ export function buildPayload(data, v = Date.now()) {
     p1: side('p1'),
     p2: side('p2'),
     team,
+    sets: sets && { count: sets.count, need: sets.need, number: sets.number, setOver: sets.setOver, over: sets.over },
     sheetPos: s.sheetPos || 'left',
     ads,
     store: storePayload(data),

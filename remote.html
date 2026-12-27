@@ -45,6 +45,7 @@
         </div>
         <input type="text" class="r-name" placeholder="Partner name" maxlength="40" aria-label="Player 1 partner name">
       </div>
+      <div class="r-sets" hidden>Sets won <b class="r-sets-val">0</b> · games this set below</div>
       <div class="r-score-row">
         <button class="r-btn r-minus" aria-label="Player 1 score down">−</button>
         <div class="r-score">0</div>
@@ -86,6 +87,7 @@
         </div>
         <input type="text" class="r-name" placeholder="Partner name" maxlength="40" aria-label="Player 2 partner name">
       </div>
+      <div class="r-sets" hidden>Sets won <b class="r-sets-val">0</b> · games this set below</div>
       <div class="r-score-row">
         <button class="r-btn r-minus" aria-label="Player 2 score down">−</button>
         <div class="r-score">0</div>
@@ -133,6 +135,8 @@
         <button class="btn" id="reset">Reset scores</button>
         <label class="toggle"><input type="checkbox" id="showBoard"><span>Scoreboard on</span></label>
         <label class="toggle" id="doublesRow"><input type="checkbox" id="doubles"><span>Doubles</span></label>
+        <button class="btn" id="mixSwitch"></button>
+        <label class="r-sets-pick" id="setsRow">Sets <select id="sets"><option value="1">None</option><option value="3">Best of 3</option><option value="5">Best of 5</option><option value="7">Best of 7</option><option value="9">Best of 9</option></select></label>
       </div>
     </section>
   </main>

@@ -153,9 +153,11 @@ $('#rReplayStop').addEventListener('click', () => {
 });
 $('#rSceneList').addEventListener('click', e => {
   const b = e.target.closest('.r-scene');
-  if (!b || b.dataset.scene === relay.state.live) return;
-  scenePending = b.dataset.scene;
+  if (!b) return;
   navigator.vibrate?.(15);
+  // Lit already: still ask, in case what we were told is out of date (OBS just confirms it)
+  if (b.dataset.scene === relay.state.live) { relay.request(b.dataset.scene).catch(err => toast(err.message, true)); return; }
+  scenePending = b.dataset.scene;
   renderScenes();
   relay.request(scenePending).catch(err => toast(err.message, true));
   clearTimeout(sceneTimer);

@@ -1,5 +1,6 @@
 import { ObsClient, publishLocal, OBS_EVENT, EVENTS_SCENES, cleanHost } from './sync.js';
 import { RelayWatcher, putRelay, startCommandWatch, RELAY_HEARTBEAT_MS } from './relay.js';
+import { later } from './timer.js';
 import { processImage, readFile, looksLightOnTransparent } from './image.js';
 import {
   defaults, withDefaults, buildPayload, today, KEYS, uid, SCENES,
@@ -1448,24 +1449,49 @@ function publishObsState() {
   putRelay('state', { scenes: obsScenes, live: obsLiveScene }).catch(() => {});
 }
 
+// Asks OBS which scene is live, rather than trusting the last event, so a missed event
+// can't leave this page (and the other devices) with the wrong one.
+async function refreshLiveScene() {
+  if (obs.status !== 'connected') return;
+  try {
+    const { currentProgramSceneName: name } = await obs.request('GetCurrentProgramScene');
+    if (name && name !== obsLiveScene) {
+      obsLiveScene = name;
+      noteLiveScene(name);
+      renderObsScenes();
+    }
+  } catch { /* keep what we have */ }
+}
+
+function beat() {
+  heartbeat = later(async () => {
+    if (!stopCommandWatch) return; // stopped meanwhile
+    await refreshLiveScene();
+    publishObsState();
+    beat();
+  }, RELAY_HEARTBEAT_MS);
+}
+
 async function startRelay() {
   if (store?.mode !== 'server' || stopCommandWatch) return;
-  stopCommandWatch = await startCommandWatch(cmd => { // a scene request from another device
+  stopCommandWatch = await startCommandWatch(async cmd => { // a request from another device
     if (obs.status !== 'connected') return;
     if (cmd.action === 'replay') { runReplay(); return; }
     if (cmd.action === 'replay-stop') { endReplay(); return; }
     if (!obsScenes.includes(cmd.scene)) return;
+    await refreshLiveScene();
     if (cmd.scene === obsLiveScene) { publishObsState(); return; } // already live: confirm it
     obs.request('SetCurrentProgramScene', { sceneName: cmd.scene }).catch(err => toast(`OBS: ${err.message}`, true));
   });
-  clearInterval(heartbeat);
-  heartbeat = setInterval(publishObsState, RELAY_HEARTBEAT_MS);
+  heartbeat?.();
+  beat();
 }
 
 function stopRelay() {
   stopCommandWatch?.();
   stopCommandWatch = null;
-  clearInterval(heartbeat);
+  heartbeat?.();
+  heartbeat = null;
   if (relaying) putRelay('state', { scenes: [], live: '' }).catch(() => {}); // no longer connected: hide the buttons elsewhere
   relaying = false;
 }
@@ -1503,32 +1529,39 @@ async function runReplay() {
   if (obs.status !== 'connected') return;
   const scene = replayScene(S.settings, obsScenes);
   if (!scene) { toast('No replay scene in OBS. Pick one under Settings → Instant replay.', true); return; }
-  clearTimeout(replayTimer);
-  clearTimeout(toLiveTimer);
+  replayTimer?.();
+  toLiveTimer?.();
   const slow = !!S.settings.replay.slow;
   replayDelay = await findDelayFilter(scene);
   if (replayDelay) {
+    // The filter only records while its source is drawn in the live scene: not in it,
+    // the replay is one frozen picture.
+    const { videoActive } = await obs.request('GetSourceActive', { sourceName: replayDelay.source }).catch(() => ({ videoActive: true }));
+    if (!videoActive) toast(`"${replayDelay.source}" isn't in the scene that was live, so it has nothing recorded. Add it at the bottom of every scene you replay from.`, true);
     await delayKey(replayDelay, 'skip_begin');                        // back to the start of the buffer
     await delayKey(replayDelay, slow ? 'slow_forward' : 'forward');   // and play from there
   }
   const auto = replayDelay ? replayDelay.duration * (slow ? 100 / replayDelay.slowSpeed : 1) : 10;
   const seconds = replaySeconds(S.settings) || auto;
-  replayTimer = setTimeout(endReplay, seconds * 1000); // again while it's up: starts over
+  replayTimer = later(endReplay, seconds * 1000); // again while it's up: starts over
   renderObsScenes();
   if (obsLiveScene !== scene) {
     try { await obs.request('SetCurrentProgramScene', { sceneName: scene }); }
-    catch (err) { clearTimeout(replayTimer); replayTimer = null; toast(`OBS: ${err.message}`, true); renderObsScenes(); }
+    catch (err) { replayTimer?.(); replayTimer = null; toast(`OBS: ${err.message}`, true); renderObsScenes(); }
   }
 }
 
-function endReplay() {
-  clearTimeout(replayTimer);
+async function endReplay() {
+  replayTimer?.();
   replayTimer = null;
+  await refreshLiveScene();
   const scene = replayScene(S.settings, obsScenes);
   const back = lastNonReplayScene && obsScenes.includes(lastNonReplayScene) ? lastNonReplayScene : obsScenes.find(n => n !== scene);
   if (obs.status === 'connected' && obsLiveScene === scene && back) {
     obs.request('SetCurrentProgramScene', { sceneName: back }).catch(err => toast(`OBS: ${err.message}`, true));
   }
+  // Started before this page was (re)loaded: still put the filter back to live
+  if (!replayDelay && scene && obs.status === 'connected') replayDelay = await findDelayFilter(scene);
   delayBackToLive();
   renderObsScenes();
 }
@@ -1541,8 +1574,8 @@ async function delayBackToLive() {
   if (!delay || obs.status !== 'connected') return;
   let wait = 300;
   try { wait = ((await obs.request('GetCurrentSceneTransition')).transitionDuration || 0) + 300; } catch { /* cut */ }
-  clearTimeout(toLiveTimer);
-  toLiveTimer = setTimeout(() => {
+  toLiveTimer?.();
+  toLiveTimer = later(() => {
     if (obs.status !== 'connected') return;
     delayKey(delay, 'skip_end');
     delayKey(delay, 'forward');
@@ -1554,7 +1587,7 @@ function noteLiveScene(name) {
   if (name !== scene) {
     lastNonReplayScene = name;
     if (replayTimer) { // switched away by hand: no return, but the filter goes back to live
-      clearTimeout(replayTimer);
+      replayTimer?.();
       replayTimer = null;
       delayBackToLive();
     }
@@ -1659,7 +1692,8 @@ $('#obsSceneList').addEventListener('click', e => {
   const b = e.target.closest('.obs-scene');
   if (!b) return;
   if (obs.status !== 'connected') { // through the OBS computer
-    if (b.dataset.scene === relay.state.live) return;
+    // Lit already: still ask, in case what we were told is out of date (OBS just confirms it)
+    if (b.dataset.scene === relay.state.live) { relay.request(b.dataset.scene).catch(err => toast(err.message, true)); return; }
     obsPendingScene = b.dataset.scene;
     renderObsScenes();
     relay.request(obsPendingScene).catch(err => toast(err.message, true));
@@ -1672,10 +1706,9 @@ $('#obsSceneList').addEventListener('click', e => {
     }, 10000);
     return;
   }
-  if (b.dataset.scene === obsLiveScene) return;
-  obsPendingScene = b.dataset.scene;
+  obsPendingScene = b.dataset.scene === obsLiveScene ? '' : b.dataset.scene;
   renderObsScenes();
-  obs.request('SetCurrentProgramScene', { sceneName: obsPendingScene }).catch(err => {
+  obs.request('SetCurrentProgramScene', { sceneName: b.dataset.scene }).catch(err => {
     obsPendingScene = '';
     renderObsScenes();
     toast(`OBS: ${err.message}`, true);

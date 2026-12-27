@@ -1,5 +1,9 @@
 // Phone remote: change scores, players and the match on air from anywhere.
-import { withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel, slotKeys } from './state.js';
+import {
+  withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel, slotKeys,
+  GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, sideLabel, raceText,
+  teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, swapSides, sheetStarted,
+} from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
 import { publishLocal } from './sync.js';
@@ -40,7 +44,9 @@ function wirePlayer(card) {
   const m = () => S.match[side];
 
   const bump = delta => {
-    m().score = Math.max(0, Math.min(999, m().score + delta));
+    const wasOver = sheetOver();
+    addScore(S.match, side, delta);
+    noteSheetEnd(wasOver);
     navigator.vibrate?.(15);
     render();
     const el = $('.r-score', card);
@@ -52,13 +58,30 @@ function wirePlayer(card) {
   $('.r-plus', card).addEventListener('click', () => bump(1));
   $('.r-minus', card).addEventListener('click', () => bump(-1));
 
-  const target = delta => {
-    m().target = Math.max(1, Math.min(99, (Number(m().target) || 1) + delta));
+  // Straight Pool races move in steps of 5 points; everything else one at a time.
+  const target = dir => {
+    setTarget(S.match, side, (Number(m().target) || 1) + dir * scoreLimits(S.match).targetStep);
     render();
     save('match');
   };
   $('.r-tplus', card).addEventListener('click', () => target(1));
   $('.r-tminus', card).addEventListener('click', () => target(-1));
+
+  $$('.r-pt', card).forEach(b => b.addEventListener('click', () => {
+    const wonGame = addPoints(S.match, side, Number(b.dataset.n));
+    navigator.vibrate?.(wonGame ? [30, 60, 30] : 10);
+    render();
+    save('match');
+    if (wonGame) toast(`${sideLabel(S.match, side, S.players)} wins the game (${S.match.p1.score}–${S.match.p2.score})`);
+  }));
+
+  const ballTarget = delta => {
+    setBallTarget(S.match, side, (Number(m().ballTarget) || 1) + delta);
+    render();
+    save('match');
+  };
+  $('.r-bplus', card).addEventListener('click', () => ballTarget(1));
+  $('.r-bminus', card).addEventListener('click', () => ballTarget(-1));
 
   for (const box of $$('.r-slot', card)) {
     const [idKey, nameKey] = slotKeys(Number(box.dataset.slot));
@@ -100,17 +123,71 @@ $('#doubles').addEventListener('change', e => {
   render();
   save('match');
 });
+const SWAP_CLEARS = 'Swapping sides also swaps the home and visiting teams. The lineup changes with the home team, so the score sheet will be cleared (results and subs). Swap anyway?';
 $('#swap').addEventListener('click', () => {
-  [S.match.p1, S.match.p2] = [S.match.p2, S.match.p1];
+  if (teamFormat(S.match) && sheetStarted(S.match) && !confirm(SWAP_CLEARS)) return;
+  swapSides(S.match);
   render();
   save('match');
 });
-$('#reset').addEventListener('click', () => {
-  if (!confirm('Reset both scores to 0?')) return;
-  S.match.p1.score = 0;
-  S.match.p2.score = 0;
+$('#game').innerHTML = GAME_TYPES.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('');
+$('#game').addEventListener('change', e => {
+  setGameType(S.match, e.target.value);
   render();
   save('match');
+  toast(`${gameType(S.match.game).label}: ${raceText(S.match).toLowerCase()}`);
+});
+$('#reset').addEventListener('click', () => {
+  if (!confirm('Reset both scores to 0?')) return;
+  resetScores(S.match);
+  render();
+  save('match');
+});
+
+// BCA team matches: the score sheet
+const sheetOver = () => !!teamFormat(S.match) && currentGame(S.match) < 0;
+function noteSheetEnd(wasOver) {
+  const m = S.match;
+  if (!teamFormat(m) || wasOver || currentGame(m) >= 0) return;
+  navigator.vibrate?.([30, 60, 30, 60, 30]);
+  const [a, b] = [m.p1, m.p2];
+  if (a.score === b.score) toast(`All games played: ${a.score}–${b.score}`);
+  else toast(`${(a.score > b.score ? a : b).name || 'Team'} wins the match ${Math.max(a.score, b.score)}–${Math.min(a.score, b.score)}`);
+}
+
+function renderSheet() {
+  const m = S.match;
+  const fmt = teamFormat(m);
+  $('#rSheet').hidden = !fmt;
+  if (!fmt) return;
+  const cur = currentGame(m);
+  const home = m[m.sheet.home];
+  const visitor = m[m.sheet.home === 'p1' ? 'p2' : 'p1'];
+  $('#rSheetStatus').textContent = `${home.score}–${visitor.score} · ${
+    sheetDecided(m) ? 'match over' : cur >= 0 ? `game ${cur + 1} of ${fmt.games.length}` : 'all games played'}`;
+  const html = fmt.games.map((_, i) => {
+    const g = sheetGame(m, i);
+    const w = m.sheet.results[i].w;
+    const cls = ['r-sr', i === cur ? 'cur' : '', i > 0 && g.round !== fmt.games[i - 1].round ? 'new-round' : ''].filter(Boolean).join(' ');
+    const btn = (hv, text) => `<button class="r-w ${hv}${w === hv ? ' on' : w ? ' lost' : ''}" data-i="${i}" data-hv="${hv}">${
+      g.brk === hv && hv === 'h' ? '<span class="brk">●</span>' : ''}${esc(text)}${g.brk === hv && hv === 'v' ? '<span class="brk">●</span>' : ''}</button>`;
+    return `<div class="${cls}"><span class="n">${i + 1}</span>${btn('h', g.home)}${btn('v', g.visitor)}</div>`;
+  }).join('');
+  const rows = $('#rSheetRows');
+  if (rows.innerHTML !== html) rows.innerHTML = html;
+}
+
+$('#rSheetRows').addEventListener('click', e => {
+  const b = e.target.closest('button[data-hv]');
+  if (!b) return;
+  const m = S.match;
+  const i = Number(b.dataset.i);
+  const wasOver = sheetOver();
+  setSheetResult(m, i, m.sheet.results[i].w === b.dataset.hv ? '' : b.dataset.hv);
+  navigator.vibrate?.(15);
+  render();
+  save('match');
+  noteSheetEnd(wasOver);
 });
 
 // ---------------------------------------------------------------------------
@@ -119,19 +196,27 @@ function render() {
   const sorted = [...S.players].sort((a, b) => a.name.localeCompare(b.name));
   const options = '<option value="">Custom name…</option>' +
     sorted.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  const game = gameType(S.match.game);
+  const fmt = teamFormat(S.match);
+  $('#doublesRow').hidden = !!fmt;
 
   for (const card of $$('.r-player')) {
-    const m = S.match[card.dataset.side];
+    const side = card.dataset.side;
+    const m = S.match[side];
+    card.classList.toggle('team', !!fmt);
+    card.dataset.team = fmt ? (sheetSide(S.match, side) === 'h' ? 'Home team' : 'Visiting team') : '';
     for (const box of $$('.r-slot', card)) {
       const slot = Number(box.dataset.slot);
-      box.hidden = slot === 2 && !S.match.doubles;
+      box.hidden = slot === 2 && (!S.match.doubles || !!fmt);
       const [idKey, nameKey] = slotKeys(slot);
       const player = m[idKey] && playerById(m[idKey]);
       const pick = $('.r-pick', box);
       if (pick.innerHTML !== options) pick.innerHTML = options;
       pick.value = player ? player.id : '';
+      $('.r-head', box).hidden = !!fmt; // team names are typed
       const name = $('.r-name', box);
       name.hidden = !!player;
+      if (slot === 1) name.placeholder = fmt ? 'Team name' : `${side === 'p1' ? 'Player 1' : 'Player 2'} name`;
       setIfIdle(name, m[nameKey]);
       const photo = $('.r-photo', box);
       photo.hidden = !player?.photo;
@@ -139,7 +224,19 @@ function render() {
     }
     $('.r-score', card).textContent = m.score;
     $('.r-target', card).textContent = m.target;
+    const counts = $('.r-points', card);
+    const balls = game.scoring === 'balls';
+    counts.hidden = game.scoring !== 'frames' && !balls;
+    counts.classList.toggle('balls', balls);
+    $('.r-points-label', counts).textContent = balls ? 'Balls this game' : 'Frame points';
+    $('.r-points-val', card).textContent = m.points || 0;
+    $('.r-ball-race', counts).hidden = !balls;
+    $('.r-ball-target', counts).textContent = m.ballTarget || '';
+    $('.r-race-label', card).textContent = { games: 'Race to', points: 'Race to (points)', frames: 'Race to (frames)', balls: 'Race to (games)', teams: 'Race to' }[game.scoring];
+    $('.r-race:not(.r-ball-race)', card).hidden = !!fmt?.allPlayed; // stage 1: every game is played
   }
+  renderSheet();
+  $('#game').value = game.id;
 
   $$('#mode button').forEach(b => b.classList.toggle('active', b.dataset.v === S.match.mode));
   $('#replayDate').hidden = S.match.mode !== 'replay';

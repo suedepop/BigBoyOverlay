@@ -108,7 +108,7 @@ main { max-width: 980px; margin: 0 auto; padding: 12px; }
 .inline.grow input { flex: 1; min-width: 80px; }
 .stack { display: flex; flex-direction: column; gap: 6px; }
 
-input[type=text], input[type=search], input[type=number], input[type=password], input[type=date], input:not([type]), select {
+input[type=text], input[type=search], input[type=number], input[type=password], input[type=date], input[type=url], input:not([type]), select {
   background: var(--card-2);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -196,6 +196,21 @@ kbd { background: var(--card-2); border: 1px solid var(--line); border-radius: 4
 .score-btn { width: 56px; height: 56px; font-size: 28px; font-weight: 700; padding: 0; }
 .score-btn.plus { background: var(--accent); color: #111; border-color: var(--accent); }
 .score-val { flex: 1; text-align: center; font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Snooker: points in the current frame */
+.frame-points[hidden] { display: none; }
+.frame-points { margin: -2px 0 10px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.frame-points-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.frame-points-head b { color: var(--text); font-size: 24px; font-variant-numeric: tabular-nums; }
+.frame-points-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.frame-points-btns .btn { padding: 8px 0; font-weight: 700; }
+/* One Pocket / Bank Pool: just −1 (foul) and +1, then the ball race */
+.frame-points.balls .frame-points-btns { grid-template-columns: 1fr 1fr; }
+.frame-points.balls .add-points:not([data-n="1"]):not([data-n="-1"]) { display: none; }
+.frame-points.balls .add-points[data-n="-1"] { order: -1; }
+.ball-race-row { margin-top: 8px; }
+.ball-race-row[hidden] { display: none; }
+.ball-race-row input { width: 64px; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .actions .toggle { margin-left: auto; }
@@ -388,3 +403,80 @@ kbd { background: var(--card-2); border: 1px solid var(--line); border-radius: 4
 .ad-pick.locked label { cursor: default; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 .replay-sizes { margin: 4px 0 10px; padding-left: 20px; }
+
+/* Start time next to a match's name in the list */
+.match-start { font-weight: 500; font-size: 12px; color: var(--accent); white-space: nowrap; }
+
+/* Promo image dialog */
+.promo-dialog { width: min(880px, calc(100% - 24px)); }
+.promo-preview {
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+}
+.promo-preview canvas { display: block; max-width: 100%; max-height: 56vh; height: auto; }
+.promo-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 560px) { .promo-fields { grid-template-columns: 1fr; } }
+
+/* BCA team matches: rosters and the score sheet */
+.roster { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.roster-head { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.roster-head .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.roster-list { display: flex; flex-direction: column; gap: 6px; }
+.roster-slot { display: flex; align-items: center; gap: 8px; }
+.roster-slot > span { width: 18px; text-align: right; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.roster-slot input { flex: 1; min-width: 0; }
+.md-roster { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+
+.sheet-card .hint { margin-top: 0; }
+.sheet-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sheet-table th { padding: 4px 6px; text-align: center; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+.sheet-table td { padding: 2px 6px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sheet-table th.sh-h, .sheet-table td.sh-h { text-align: left; width: 40%; }
+.sheet-table th.sh-v, .sheet-table td.sh-v { text-align: right; width: 40%; }
+.sheet-table tr.new-round td { border-top: 1px solid var(--line); padding-top: 5px; }
+.sheet-table tr.cur td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sheet-table tr.cur td:first-child { box-shadow: inset 3px 0 var(--accent); color: var(--accent); font-weight: 700; }
+.sheet-table .wbtn { min-width: 34px; padding: 3px 8px; }
+.sheet-table .wbtn.on { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+.sub-btn {
+  max-width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.sub-btn:hover { background: var(--card-2); }
+.sub-btn.lost { color: var(--muted); }
+.sub-btn.is-sub { font-style: italic; }
+.sub-btn .brk { margin-right: 5px; color: var(--accent); font-size: 11px; }
+.sh-v .sub-btn .brk { margin: 0 0 0 5px; }
+
+/* Ad pages tab */
+textarea { width: 100%; font: inherit; color: var(--text); background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+.adpage { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; background: rgba(255, 255, 255, .02); }
+.adpage.off { opacity: .6; }
+.adpage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adpage-head .ap-title { flex: 1; min-width: 180px; font-weight: 600; }
+.adpage-head .ap-seconds { width: 70px; }
+.ap-products { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ap-product { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; background: var(--card-2); }
+.ap-thumb { width: 64px; height: 64px; flex: none; border-radius: 8px; background: #fff; overflow: hidden; display: grid; place-items: center; }
+.ap-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.ap-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ap-fields .row { gap: 8px; }
+.ap-fields .ap-price { width: 100px; }
+.ap-fields .ap-image { min-width: 0; font-size: 12px; color: var(--muted); }
+.ap-product-actions { display: flex; gap: 6px; flex: none; }
+.ap-add { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }

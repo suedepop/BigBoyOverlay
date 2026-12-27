@@ -9,6 +9,7 @@ An OBS overlay for streaming pool matches, with a password-protected control pan
 - "Hill" tag when a player is one game away, and a highlighted score when they reach their target
 - Ads in the top-right corner (up to 250×250, centered). Each match rotates either the ads switched on in the library or its own picked ads
 - Scenes, each at its own URL so each can be its own OBS scene: **We will start shortly** (`overlay.html?scene=starting`), **We will be right back** (`?scene=brb`) and **Technical difficulties** (`?scene=technical`) are full screen with your logo and the match on air. **Instant replay** (`?scene=replay`) is a branded screen with a replay banner and two see-through windows for your replay sources (left 16:9 = 1244×700 at 124,252; right = 395×700 at 1400,252). **Instant replay 16:9** (`?scene=replay-wide`) has the same banner and one centered 16:9 window (1360×765 at 280,252). **Overhead** (`?scene=overhead`) is the same screen without a banner and one centered window (542×960 at 689,60, the right replay window's shape scaled up). **Overhead + logo** (`?scene=overhead-logo`) has one large 16:9 window on the left (1376×774 at 64,153) and your logo on the right. Ads and the scoreboard appear only on the main overlay. Copy the URLs and edit the text under Settings → Scenes for OBS
+- **Store ad pages** (`overlay.html?scene=store`): full-screen pages that take turns, each a category of products from the bigboytourneys.com store with photos, names and prices, under a banner saying where to buy them, the shipping and price promises and the phone number. Set them up on the control panel's **Ad pages** tab: paste product links and the name, price and photo are read from the store page. Each page shows for its own number of seconds; `&page=<id>` holds one page (the **Preview** button).
 
 ## Matches
 
@@ -35,7 +36,7 @@ Overlay URL options: `?scene=…` picks the scene (see above), `?demo` shows sam
         └─ optional: OBS WebSocket ─> overlay.html (instant)
 ```
 
-- `/api` is an Azure Functions app that comes with Static Web Apps ([api/src/index.js](api/src/index.js)). It stores everything in one Blob container: `data.json` holds settings, the match on air, saved matches, players and ads, and `images/<id>` holds photos, ads and the logo.
+- `/api` is an Azure Functions app that comes with Static Web Apps ([api/src/index.js](api/src/index.js)). It stores everything in one Blob container: `data.json` holds settings, the match on air, saved matches, players, ads and ad pages, and `images/<id>` holds photos, ads and the logo. `GET /api/product?url=…` reads a product's name, price and photo from a bigboytourneys.com store page for the ad pages ([api/src/product.js](api/src/product.js)); it needs a login and reads no other site.
 - **Reading is public**, because the overlay in OBS needs it. **Saving, uploading and deleting need a login.** The username and password are checked on the server against app settings, and a successful login sets a signed, HttpOnly session cookie that lasts 30 days. Changing the password logs everyone out.
 - OBS connection details (port and password) are saved only in the browser where you enter them.
 - With no API available (for example, a plain local web server), the pages fall back to saving in the browser and skip the login.

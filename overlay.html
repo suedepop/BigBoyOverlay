@@ -121,6 +121,22 @@
     <div class="side-logo" id="sideLogoBox"><img alt="" id="sideLogo"></div>
   </div>
 
+  <!-- Store ad pages (?scene=store): full-screen product pages that take turns.
+       Each page is drawn into one of two layers, which cross-fade. -->
+  <div id="storeStage" class="store-stage">
+    <div class="store-glow"></div>
+    <img alt="" class="store-logo" id="storeLogo">
+    <h1 class="store-heading" id="storeHeading"></h1>
+    <div class="store-page" aria-live="polite"></div>
+    <div class="store-page"></div>
+    <div class="store-progress"><span id="storeProgress"></span></div>
+    <div class="store-banner">
+      <div class="store-buy" id="storeBuy"></div>
+      <div class="store-points" id="storePoints"></div>
+    </div>
+    <p class="store-empty" id="storeEmpty">No ad pages yet: add them on the control panel's Ad pages tab.</p>
+  </div>
+
   <!-- Instant replay banner -->
   <div id="replayBug" class="replay-bug">
     <span class="replay-icon"><span></span></span>
@@ -132,9 +148,26 @@
     <img alt="" class="ad-img">
   </div>
 
+  <!-- BCA team matches: the score sheet as a small vertical grid, BCA logo on top -->
+  <div id="sheet" class="sheet sheet-left" hidden>
+    <img class="sheet-logo" src="assets/bca-logo.png" alt="">
+    <div class="sheet-box">
+      <div class="sheet-head">
+        <span class="sh-team" id="shHome"></span>
+        <b class="sh-score" id="shHomeScore"></b>
+        <b class="sh-score" id="shVisScore"></b>
+        <span class="sh-team" id="shVis"></span>
+      </div>
+      <div class="sheet-rows" id="sheetRows"></div>
+    </div>
+  </div>
+
   <div id="board" class="board pos-bottom logo-white hidden">
     <div class="tabs">
-      <div class="tab title-tab" id="title"></div>
+      <div class="tab-group">
+        <div class="tab title-tab" id="title"></div>
+        <div class="tab game-tab" id="game"></div>
+      </div>
       <div class="tab badge-tab" id="badge"></div>
     </div>
     <div class="main">
@@ -144,8 +177,9 @@
         <div class="info">
           <div class="name"></div>
           <div class="name name2"></div>
-          <div class="race">Race to <b></b><span class="hill">Hill</span></div>
+          <div class="race"><span class="race-to">Race to <b class="race-n"></b></span><span class="games-of"></span><span class="ball-race"> · <b></b> balls</span><span class="hill">Hill</span></div>
         </div>
+        <div class="points" title="Points this frame, or balls this game">0</div>
         <div class="score">0</div>
       </div>
       <div class="center" id="center">
@@ -157,8 +191,9 @@
         <div class="info">
           <div class="name"></div>
           <div class="name name2"></div>
-          <div class="race"><span class="hill">Hill</span>Race to <b></b></div>
+          <div class="race"><span class="hill">Hill</span><span class="race-to">Race to <b class="race-n"></b></span><span class="games-of"></span><span class="ball-race"> · <b></b> balls</span></div>
         </div>
+        <div class="points" title="Points this frame, or balls this game">0</div>
         <div class="score">0</div>
       </div>
     </div>

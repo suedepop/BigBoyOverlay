@@ -3,6 +3,7 @@ import {
   withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel, slotKeys,
   GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, sideLabel, raceText,
   teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, swapSides, sheetStarted,
+  canUseSets, setsOn, setsInfo, setSets, setsMessage, isMixed, mixedGame, switchMixed,
 } from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
@@ -45,8 +46,12 @@ function wirePlayer(card) {
 
   const bump = delta => {
     const wasOver = sheetOver();
+    const sets = setsInfo(S.match);
     addScore(S.match, side, delta);
     noteSheetEnd(wasOver);
+    const note = setsMessage(S.match, sets, k => sideLabel(S.match, k, S.players));
+    const next = isMixed(S.match) && delta > 0 && !setsInfo(S.match).over ? `Next game: ${mixedGame(S.match)}-Ball` : '';
+    if (note || next) toast([note, next].filter(Boolean).join(' · '));
     navigator.vibrate?.(15);
     render();
     const el = $('.r-score', card);
@@ -122,6 +127,20 @@ $('#doubles').addEventListener('change', e => {
   S.match.doubles = e.target.checked;
   render();
   save('match');
+});
+$('#mixSwitch').addEventListener('click', () => {
+  switchMixed(S.match);
+  render();
+  save('match');
+  toast(`Now playing ${mixedGame(S.match)}-Ball`);
+});
+$('#sets').addEventListener('change', e => {
+  if (S.match.setLog.length && Number(e.target.value) === 1
+    && !confirm('Turning sets off drops the sets already played. Continue?')) { e.target.value = S.match.sets; return; }
+  setSets(S.match, e.target.value);
+  render();
+  save('match');
+  toast(raceText(S.match));
 });
 const SWAP_CLEARS = 'Swapping sides also swaps the home and visiting teams. The lineup changes with the home team, so the score sheet will be cleared (results and subs). Swap anyway?';
 $('#swap').addEventListener('click', () => {
@@ -199,6 +218,11 @@ function render() {
   const game = gameType(S.match.game);
   const fmt = teamFormat(S.match);
   $('#doublesRow').hidden = !!fmt;
+  const sets = setsOn(S.match) ? setsInfo(S.match) : null;
+  $('#setsRow').hidden = !canUseSets(S.match);
+  $('#sets').value = String(S.match.sets);
+  $('#mixSwitch').hidden = !isMixed(S.match);
+  if (isMixed(S.match)) $('#mixSwitch').textContent = `Now ${mixedGame(S.match)}-Ball · ⇄`;
 
   for (const card of $$('.r-player')) {
     const side = card.dataset.side;
@@ -223,6 +247,8 @@ function render() {
       if (player?.photo && photo.getAttribute('src') !== player.photo) photo.src = player.photo;
     }
     $('.r-score', card).textContent = m.score;
+    $('.r-sets', card).hidden = !sets;
+    if (sets) $('.r-sets-val', card).textContent = sets.won[side];
     $('.r-target', card).textContent = m.target;
     const counts = $('.r-points', card);
     const balls = game.scoring === 'balls';
@@ -232,7 +258,7 @@ function render() {
     $('.r-points-val', card).textContent = m.points || 0;
     $('.r-ball-race', counts).hidden = !balls;
     $('.r-ball-target', counts).textContent = m.ballTarget || '';
-    $('.r-race-label', card).textContent = { games: 'Race to', points: 'Race to (points)', frames: 'Race to (frames)', balls: 'Race to (games)', teams: 'Race to' }[game.scoring];
+    $('.r-race-label', card).textContent = sets ? 'Race per set' : { games: 'Race to', points: 'Race to (points)', frames: 'Race to (frames)', balls: 'Race to (games)', teams: 'Race to' }[game.scoring];
     $('.r-race:not(.r-ball-race)', card).hidden = !!fmt?.allPlayed; // stage 1: every game is played
   }
   renderSheet();

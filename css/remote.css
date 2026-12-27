@@ -198,3 +198,11 @@ body.remote { -webkit-tap-highlight-color: transparent; }
 .r-w .brk { margin: 0 6px; font-size: 10px; color: var(--accent); }
 .r-w.on .brk { color: #111; }
 @media (min-width: 760px) { .r-sheet { grid-column: 1 / -1; } }
+
+/* Sets: sets won above the games score, and how many sets the match is best of */
+.r-sets { margin: 4px 0 2px; font-size: 13px; color: var(--muted); text-align: center; }
+.r-sets[hidden], .r-sets-pick[hidden] { display: none; }
+.r-sets b { color: var(--accent); font-size: 17px; }
+.r-sets-pick { margin-left: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.r-sets-pick select { width: auto; }
+#mixSwitch[hidden] { display: none; }

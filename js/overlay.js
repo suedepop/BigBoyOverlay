@@ -1,5 +1,5 @@
 import { subscribe, readLocal } from './sync.js';
-import { buildPayload, withDefaults, SCENES, gameType, newMatch, setGameType, addScore, setSheetSub } from './state.js';
+import { buildPayload, withDefaults, SCENES, gameType, newMatch, setGameType, addScore, setSheetSub, setSets } from './state.js';
 
 const DEFAULT_LOGO = 'assets/logo.svg';
 const CACHE_KEY = 'bigboy-overlay:overlay-cache';
@@ -19,6 +19,7 @@ let assets = {};
 let assetsKey = null;
 let lastVersion = 0;
 const prevScores = { p1: null, p2: null };
+const prevGames = { p1: null, p2: null }; // sets matches: games in the set, in the small box
 
 // ---------------------------------------------------------------------------
 // Receiving state
@@ -115,6 +116,24 @@ function renderPlayer(side) {
   el.classList.toggle('balls-game', scoring === 'balls');
   el.querySelector('.ball-race b').textContent = p.ballTarget ?? '';
   el.querySelector('.points').textContent = p.points ?? 0;
+  // Sets: games in this set in the small box, sets won as the big score
+  const sets = state.sets;
+  el.classList.toggle('sets-game', !!sets);
+  if (sets) {
+    el.classList.add('running-count');
+    el.querySelector('.sets-of b').textContent = sets.count;
+    el.classList.toggle('set-won', p.points >= p.target);
+    const box = el.querySelector('.points');
+    if (prevGames[side] !== null && p.points > prevGames[side]) {
+      box.classList.remove('bump');
+      void box.offsetWidth; // restart animation
+      box.classList.add('bump');
+    }
+    prevGames[side] = p.points;
+  } else {
+    prevGames[side] = null;
+    el.classList.remove('set-won');
+  }
 
   el.querySelector('.race-n').textContent = p.target;
   // Stage 1 team matches play every game: "15 games" instead of a race
@@ -141,12 +160,13 @@ function renderPlayer(side) {
   const target = Number(p.target) || 0;
   // Stage 1 has no race: the winner is the team ahead once every game is played
   const other = state[side === 'p1' ? 'p2' : 'p1'];
-  el.classList.toggle('winner', allPlayed
+  el.classList.toggle('winner', sets ? p.score >= sets.need : allPlayed
     ? team.current < 0 && p.score > other.score
     : target > 0 && p.score >= target);
   // "Hill" (one game out) is pool talk for racks; it doesn't fit straight pool points or snooker.
   const races = scoring === 'games' || scoring === 'balls' || (scoring === 'teams' && !allPlayed);
-  el.classList.toggle('on-hill', races && target > 1 && p.score === target - 1);
+  const games = sets ? p.points : p.score;
+  el.classList.toggle('on-hill', races && target > 1 && games === target - 1 && !sets?.over && !sets?.setOver);
 }
 
 function render() {
@@ -451,6 +471,7 @@ function showAd(src) {
 function demoPayload() {
   if (SCENE === 'store') return storeDemo();
   const game = gameType(params.get('game'));
+  if (params.get('sets')) return setsDemo(game);
   if (game.scoring === 'teams') return teamDemo(game);
   const doubles = params.get('demo') === 'doubles';
   // Sample scores that make sense for the game type: [score, target, points, ballTarget]
@@ -479,6 +500,17 @@ function demoPayload() {
     assets: {},
     assetsKey: '',
   };
+}
+
+// A match in sets (?demo&sets=3), part way through, built with the real scoring code.
+function setsDemo(game) {
+  const m = newMatch({ title: 'Saturday 9-Ball Open · Final', game: params.get('game') && game.scoring === 'games' ? game.id : '9ball' });
+  m.p1.name = 'Shane Example';
+  m.p2.name = 'Alex Sample';
+  m.p1.target = m.p2.target = 5;
+  setSets(m, params.get('sets'));
+  (params.get('play') || 'aabababaa' + 'bbab').split('').forEach(c => addScore(m, c === 'a' ? 'p1' : 'p2', 1));
+  return buildPayload(withDefaults({ match: m }), 1);
 }
 
 // Two store pages: the Meucci cues from the store, and a shorter page.

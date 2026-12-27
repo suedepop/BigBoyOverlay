@@ -1,7 +1,7 @@
 // Storage API for Big Boy Overlay.
 //
 // Everything lives in one Azure Blob Storage container:
-//   data.json        settings, on-air match, saved matches, player library, ad library
+//   data.json        settings, on-air match, saved matches, player library, ad library, ad pages
 //   images/<uuid>    player photos, ads and logo
 //
 // Reads are public (the OBS overlay needs them). Every write needs a session
@@ -11,8 +11,9 @@
 const { app } = require('@azure/functions');
 const { BlobServiceClient } = require('@azure/storage-blob');
 const crypto = require('crypto');
+const { readProduct } = require('./product');
 
-const KEYS = new Set(['settings', 'match', 'matches', 'players', 'ads']);
+const KEYS = new Set(['settings', 'match', 'matches', 'players', 'ads', 'adPages']);
 const CONTAINER = process.env.STORAGE_CONTAINER || 'bigboy-overlay';
 const DATA_BLOB = 'data.json';
 const MAX_DOC_BYTES = 1024 * 1024;
@@ -295,5 +296,23 @@ app.http('deleteImage', {
       await (await getContainer()).getBlockBlobClient(`images/${id}`).deleteIfExists();
       return { status: 204 };
     } catch (err) { return errorResponse(context, err); }
+  },
+});
+
+// GET /api/product?url=<store link>  ->  { url, name, price, image }
+// Reads a product from a bigboytourneys.com store page for the ad pages (browsers can't
+// read another site's pages themselves). Logged-in only, and only store links.
+app.http('product', {
+  route: 'product',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    if (!isAdmin(request)) return forbidden();
+    try {
+      return json(200, await readProduct(request.query.get('url')));
+    } catch (err) {
+      if (err.status) return json(err.status, { error: err.message });
+      return errorResponse(context, err);
+    }
   },
 });

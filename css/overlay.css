@@ -86,6 +86,18 @@ body.checker {
 }
 .badge-tab.replay { background: var(--accent); color: #111; }
 
+/* Title and game type share the space left of the logo (its head rises above the board) */
+.tab-group {
+  display: flex;
+  align-items: inherit;
+  gap: 8px;
+  min-width: 0;
+  max-width: 570px;
+}
+.tab-group .title-tab { flex: 0 1 auto; min-width: 0; }
+.tab-group .title-tab:empty { display: none; }
+.game-tab { flex: none; color: var(--accent); }
+
 @keyframes pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50%      { opacity: .35; transform: scale(.75); }
@@ -191,6 +203,26 @@ body.checker {
   transition: background .3s, color .3s;
 }
 .player.winner .score { background: var(--accent); color: #111; }
+
+/* Straight Pool: points run to three digits (and below zero after fouls) */
+.player.points-game .score { font-size: 56px; }
+
+/* Snooker frame points, or the One Pocket / Bank Pool ball count, between the name and the score */
+.points { display: none; }
+.player.running-count .points {
+  width: 84px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding-bottom: .1em;
+  font-size: 40px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--muted);
+  border-left: 1px solid rgba(255, 255, 255, .08);
+}
+.p2.running-count .points { border-left: 0; border-right: 1px solid rgba(255, 255, 255, .08); }
 .score.bump { animation: bump .5s ease; }
 @keyframes bump {
   0%   { transform: scale(1); }
@@ -520,3 +552,342 @@ body.checker {
   text-transform: uppercase;
   white-space: nowrap;
 }
+
+/* One Pocket / Bank Pool: "Race to 3 · 8 balls" */
+.ball-race { display: none; }
+.player.balls-game .ball-race { display: inline; }
+
+/* ----------------------------------------------------------------------- */
+/* BCA team matches                                                        */
+/* ----------------------------------------------------------------------- */
+
+/* Team name, with the player at the table now under it */
+.player.team-game.has-player .name2 { display: block; color: var(--accent); font-weight: 500; }
+.player.team-game.has-player .race { margin-top: 2px; font-size: 16px; }
+
+/* "Race to 11", or "15 games" in stage 1 (every game is played) */
+.games-of { display: none; }
+.player.all-played .race-to { display: none; }
+.player.all-played .games-of { display: inline; }
+
+/* The score sheet: a small vertical grid at the side of the screen, BCA logo on top.
+   270px wide so it clears the bottom-center scoreboard (which starts at x 315). */
+.sheet {
+  position: absolute;
+  top: 36px;
+  width: 270px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: opacity .45s ease;
+}
+.sheet[hidden] { display: flex; opacity: 0; pointer-events: none; }
+.sheet-left { left: 36px; }
+/* Right side: below the ads (top-right), clear of the scoreboard */
+.sheet-right { right: 36px; top: auto; bottom: 36px; }
+
+.sheet-logo {
+  width: 150px;
+  height: 131px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .6));
+}
+
+.sheet-box {
+  width: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border-radius: 12px;
+  border-bottom: 4px solid var(--accent);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
+}
+
+.sheet-head {
+  display: grid;
+  grid-template-columns: 1fr 30px 30px 1fr;
+  align-items: center;
+  height: 34px;
+  padding: 0 8px;
+  background: rgba(0, 0, 0, .35);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.sh-team { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-team:last-child { text-align: right; }
+.sh-score { text-align: center; font-size: 20px; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+.sheet-rows { padding: 4px 0 6px; }
+.sr {
+  display: grid;
+  grid-template-columns: 22px 1fr 20px 20px 1fr;
+  align-items: center;
+  column-gap: 3px;
+  height: 25px;
+  padding: 0 6px 0 2px;
+  font-size: 15px;
+  line-height: 1;
+  border-left: 3px solid transparent;
+}
+.sheet.long .sr { height: 22px; font-size: 14px; }
+.sr.new-round { margin-top: 3px; border-top: 1px solid rgba(255, 255, 255, .12); padding-top: 2px; height: 28px; }
+.sheet.long .sr.new-round { height: 25px; }
+.sr .n { text-align: right; padding-right: 3px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sr .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; letter-spacing: .02em; }
+.sr .nm.v { text-align: right; }
+/* Who breaks: a small ball before (home) or after (visitor) the name */
+.sr .nm.brk.h::before, .sr .nm.brk.v::after {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin: 0 4px 2px 0;
+  border-radius: 50%;
+  background: #fff;
+  vertical-align: middle;
+  opacity: .8;
+}
+.sr .nm.brk.v::after { margin: 0 0 2px 4px; }
+.sr .nm.won { font-weight: 600; }
+.sr .nm.lost { color: var(--muted); }
+.sr .nm.sub { font-style: italic; }
+.sr .w {
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .06);
+  font-size: 12px;
+  font-weight: 700;
+}
+.sr .w.on { background: var(--accent); color: #111; }
+.sr.todo { opacity: .45; }
+.sr.cur { background: color-mix(in srgb, var(--accent) 18%, transparent); border-left-color: var(--accent); }
+.sr.cur .n { color: var(--accent); font-weight: 700; }
+
+/* ----------------------------------------------------------------------- */
+/* Store ad pages (?scene=store)                                            */
+/* ----------------------------------------------------------------------- */
+
+.store-stage {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse 80% 70% at 50% 35%, #1d2431 0%, #0c0f15 62%, #07090c 100%);
+}
+.store-stage.on { display: block; }
+.store-glow {
+  position: absolute;
+  left: 50%; top: 38%;
+  width: 1600px; height: 900px;
+  margin: -450px 0 0 -800px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 16%, transparent), transparent);
+}
+
+/* Logo top-left, the page's category title beside it */
+.store-logo {
+  position: absolute;
+  top: 40px; left: 80px;
+  width: 150px; height: 150px;
+  object-fit: contain;
+  z-index: 2;
+}
+.store-stage.logo-white .store-logo    { filter: brightness(0) invert(1) drop-shadow(0 6px 18px rgba(0, 0, 0, .6)); }
+.store-stage.logo-original .store-logo { filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .6)); }
+.store-stage.logo-badge .store-logo { background: #fff; border-radius: 50%; padding: 14px; border: 4px solid var(--accent); }
+.store-stage.no-logo .store-logo { display: none; }
+
+.store-page {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity .8s ease;
+}
+.store-page.on { opacity: 1; }
+.store-page.on .sp-card { animation: rise .7s cubic-bezier(.2, .8, .2, 1) both; }
+.store-page.on .sp-card:nth-child(2) { animation-delay: .06s; }
+.store-page.on .sp-card:nth-child(3) { animation-delay: .12s; }
+.store-page.on .sp-card:nth-child(4) { animation-delay: .18s; }
+.store-page.on .sp-card:nth-child(5) { animation-delay: .24s; }
+.store-page.on .sp-card:nth-child(6) { animation-delay: .3s; }
+.store-page.on .sp-card:nth-child(n+7) { animation-delay: .36s; }
+
+/* "We will be right back" (the same on every page) beside the logo; the page's category
+   goes under the line (the time bar), above the products */
+.store-heading {
+  position: absolute;
+  top: 71px; left: 260px; right: 80px;
+  margin: 0;
+  font-size: 88px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, .6);
+  z-index: 2;
+}
+.sp-head {
+  position: absolute;
+  top: 236px; left: 80px; right: 80px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+.store-stage.no-logo .store-heading { left: 80px; }
+/* Without a heading, the category takes its place beside the logo */
+.store-stage.no-heading .sp-head { top: 40px; left: 260px; height: 150px; }
+.store-stage.no-heading.no-logo .sp-head { left: 80px; }
+.store-stage.no-heading .sp-title { font-size: 96px; color: #fff; letter-spacing: .02em; font-weight: 700; }
+.store-stage.no-heading .sp-grid { top: 246px; height: 560px; }
+.sp-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-dots { display: flex; gap: 12px; flex: none; }
+.sp-dots i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, .22); }
+.sp-dots i.on { background: var(--accent); }
+
+/* Time left on this page */
+.store-progress {
+  position: absolute;
+  top: 212px; left: 80px; right: 80px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .1);
+  overflow: hidden;
+}
+.store-progress span { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+.store-progress span.run { animation: storeTime linear forwards; }
+@keyframes storeTime { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Products: one row of tall cards, or two rows of wide cards (sizes set by the script) */
+.sp-grid {
+  position: absolute;
+  top: 304px; left: 80px; right: 80px;
+  height: 510px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 24px 28px;
+}
+.sp-card {
+  width: var(--card-w);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .55);
+  border-bottom: 4px solid var(--accent);
+}
+.sp-img {
+  height: var(--img-h);
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #fff;
+}
+.sp-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 14px 18px 16px; }
+.sp-name {
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sp-price { margin-top: 6px; font-size: 44px; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.sp-price:empty { display: none; }
+/* Two rows: photo on the left, text on the right */
+.sp-grid.wide .sp-card { flex-direction: row; height: var(--img-h); }
+.sp-grid.wide .sp-img { width: var(--img-h); }
+.sp-grid.wide .sp-name { font-size: 22px; -webkit-line-clamp: 4; }
+.sp-grid.wide .sp-price { font-size: 38px; }
+
+/* The banner: where to buy, in big type, then shipping / prices / phone */
+.store-banner {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  z-index: 2;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, .5);
+}
+.store-buy {
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 0 60px;
+  background: var(--accent);
+  color: #111;
+  font-size: 58px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.store-buy .domain {
+  padding: 4px 30px 10px;
+  border-radius: 14px;
+  background: #111;
+  color: #fff;
+  font-size: 76px;
+  letter-spacing: .02em;
+}
+.store-points {
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 54px;
+  padding: 0 60px;
+  background: #0b0e13;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.store-points span { display: inline-flex; align-items: center; gap: 16px; }
+.store-points span::before {
+  content: '';
+  width: 14px; height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.store-points .call { color: var(--accent); }
+.store-points .call::before { display: none; }
+
+.store-empty { display: none; }
+.store-stage.empty .store-empty {
+  display: block;
+  position: absolute;
+  top: 470px; left: 0; right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 40px;
+  color: var(--muted);
+}
+.store-stage.empty .store-progress { display: none; }

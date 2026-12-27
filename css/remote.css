@@ -114,3 +114,87 @@ body.remote { -webkit-tap-highlight-color: transparent; }
 }
 .r-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .r-match { font-size: 16px; padding: 9px; width: 100%; }
+
+/* Snooker: points in the current frame, one button per ball value */
+.r-points[hidden] { display: none; }
+.r-points { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.r-points-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-size: 13px;
+}
+.r-points-val { color: var(--text); font-size: 28px; font-variant-numeric: tabular-nums; }
+.r-points-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.r-pt {
+  height: 52px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.r-pt:active { transform: scale(.95); }
+.r-target { min-width: 3ch; }
+.r-ball-target { color: var(--text); font-size: 20px; min-width: 3ch; text-align: center; }
+.r-ball-race { margin-top: 10px; }
+/* One Pocket / Bank Pool: just −1 (foul) and +1 */
+.r-points.balls .r-points-btns { grid-template-columns: 1fr 1fr; }
+.r-points.balls .r-pt:not([data-n="1"]):not([data-n="-1"]) { display: none; }
+.r-points.balls .r-pt[data-n="-1"] { order: -1; }
+
+/* BCA team matches */
+.r-player.team::before {
+  content: attr(data-team);
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.r-race[hidden], .r-head[hidden] { display: none; }
+.r-sheet {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.r-sheet-head { display: flex; justify-content: space-between; align-items: baseline; }
+.r-sheet-status { font-weight: 700; color: var(--accent); font-size: 14px; }
+.r-sheet-hint { margin: 4px 0 8px; font-size: 12px; color: var(--muted); }
+.r-sheet-rows { display: flex; flex-direction: column; gap: 4px; }
+.r-sr { display: grid; grid-template-columns: 26px 1fr 1fr; gap: 6px; align-items: center; }
+.r-sr.new-round { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.r-sr .n { text-align: right; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.r-sr.cur .n { color: var(--accent); font-weight: 800; }
+.r-w {
+  min-width: 0;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.r-w.h { text-align: left; }
+.r-w.v { text-align: right; }
+.r-w.on { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+.r-w.lost { color: var(--muted); }
+.r-sr.cur .r-w:not(.on) { border-color: var(--accent); }
+.r-w .brk { margin: 0 6px; font-size: 10px; color: var(--accent); }
+.r-w.on .brk { color: #111; }
+@media (min-width: 760px) { .r-sheet { grid-column: 1 / -1; } }

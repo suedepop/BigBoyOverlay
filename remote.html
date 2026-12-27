@@ -26,6 +26,8 @@
     <section class="r-top">
       <label class="r-label" for="activeMatch">Match on air</label>
       <select id="activeMatch" class="r-match"></select>
+      <label class="r-label" for="game">Game</label>
+      <select id="game" class="r-match"></select>
     </section>
 
     <section class="r-player" data-side="p1">
@@ -48,8 +50,21 @@
         <div class="r-score">0</div>
         <button class="r-btn r-plus" aria-label="Player 1 score up">+</button>
       </div>
+      <div class="r-points" hidden>
+        <div class="r-points-head"><span class="r-points-label">Frame points</span> <b class="r-points-val">0</b></div>
+        <div class="r-points-btns">
+          <button class="r-pt" data-n="1">+1</button><button class="r-pt" data-n="2">+2</button><button class="r-pt" data-n="3">+3</button><button class="r-pt" data-n="4">+4</button>
+          <button class="r-pt" data-n="5">+5</button><button class="r-pt" data-n="6">+6</button><button class="r-pt" data-n="7">+7</button><button class="r-pt" data-n="-1" aria-label="Player 1 take a point off">−1</button>
+        </div>
+        <div class="r-race r-ball-race" hidden>
+          Balls to win
+          <button class="r-mini r-bminus" aria-label="Player 1 fewer balls to win">−</button>
+          <b class="r-ball-target">8</b>
+          <button class="r-mini r-bplus" aria-label="Player 1 more balls to win">+</button>
+        </div>
+      </div>
       <div class="r-race">
-        Race to
+        <span class="r-race-label">Race to</span>
         <button class="r-mini r-tminus" aria-label="Player 1 race lower">−</button>
         <b class="r-target">7</b>
         <button class="r-mini r-tplus" aria-label="Player 1 race higher">+</button>
@@ -76,12 +91,35 @@
         <div class="r-score">0</div>
         <button class="r-btn r-plus" aria-label="Player 2 score up">+</button>
       </div>
+      <div class="r-points" hidden>
+        <div class="r-points-head"><span class="r-points-label">Frame points</span> <b class="r-points-val">0</b></div>
+        <div class="r-points-btns">
+          <button class="r-pt" data-n="1">+1</button><button class="r-pt" data-n="2">+2</button><button class="r-pt" data-n="3">+3</button><button class="r-pt" data-n="4">+4</button>
+          <button class="r-pt" data-n="5">+5</button><button class="r-pt" data-n="6">+6</button><button class="r-pt" data-n="7">+7</button><button class="r-pt" data-n="-1" aria-label="Player 2 take a point off">−1</button>
+        </div>
+        <div class="r-race r-ball-race" hidden>
+          Balls to win
+          <button class="r-mini r-bminus" aria-label="Player 2 fewer balls to win">−</button>
+          <b class="r-ball-target">8</b>
+          <button class="r-mini r-bplus" aria-label="Player 2 more balls to win">+</button>
+        </div>
+      </div>
       <div class="r-race">
-        Race to
+        <span class="r-race-label">Race to</span>
         <button class="r-mini r-tminus" aria-label="Player 2 race lower">−</button>
         <b class="r-target">7</b>
         <button class="r-mini r-tplus" aria-label="Player 2 race higher">+</button>
       </div>
+    </section>
+
+    <!-- BCA team matches: tap the winner of each game -->
+    <section class="r-sheet" id="rSheet" hidden>
+      <div class="r-sheet-head">
+        <span class="r-label">Score sheet</span>
+        <span class="r-sheet-status" id="rSheetStatus"></span>
+      </div>
+      <p class="r-sheet-hint">Tap the player who won each game (tap again to clear). ● breaks. Subs and rosters are set in the control panel.</p>
+      <div class="r-sheet-rows" id="rSheetRows"></div>
     </section>
 
     <section class="r-extra">
@@ -94,7 +132,7 @@
         <button class="btn" id="swap">⇄ Swap</button>
         <button class="btn" id="reset">Reset scores</button>
         <label class="toggle"><input type="checkbox" id="showBoard"><span>Scoreboard on</span></label>
-        <label class="toggle"><input type="checkbox" id="doubles"><span>Doubles</span></label>
+        <label class="toggle" id="doublesRow"><input type="checkbox" id="doubles"><span>Doubles</span></label>
       </div>
     </section>
   </main>

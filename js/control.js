@@ -3,7 +3,11 @@ import { processImage, readFile } from './image.js';
 import {
   defaults, withDefaults, buildPayload, today, KEYS, uid, SCENES,
   newMatch, listMatches, activateMatch, matchLabel, adsForMatch, slotKeys, sideLabel,
+  GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, formatStart, raceText,
+  newAdPage, newProduct, formatPrice,
+  teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, setSheetSub, swapSides, swapHome, sheetStarted,
 } from './state.js';
+import { PROMO_SIZES, drawPromo, defaultHeadline, randomBackground } from './promo.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
 
@@ -108,6 +112,8 @@ const discardImage = url => store.discardImage(url);
 function showTab(name) {
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   $$('.panel').forEach(p => p.classList.toggle('active', p.dataset.panel === name));
+  // Score taps only redraw the Match tab, so bring the list up to date when it's opened.
+  if (name === 'matches' && S) renderMatches();
 }
 $$('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
@@ -142,18 +148,52 @@ function playerCardHTML(side, label) {
       <div class="score-val" aria-live="polite">0</div>
       <button class="btn score-btn plus" aria-label="${label} score up">+</button>
     </div>
-    <label class="inline">Race to <input type="number" class="target" min="1" max="99"></label>
+    <div class="frame-points" hidden>
+      <div class="frame-points-head"><span class="points-label">Frame points</span><b class="points-val">0</b></div>
+      <div class="frame-points-btns">
+        ${[1, 2, 3, 4, 5, 6, 7].map(n => `<button class="btn small add-points" data-n="${n}" aria-label="${label} add ${n}">+${n}</button>`).join('')}
+        <button class="btn small add-points" data-n="-1" aria-label="${label} take one off">−1</button>
+      </div>
+      <label class="inline ball-race-row">Balls to win a game <input type="number" class="ball-target" min="1" max="99"></label>
+    </div>
+    <div class="roster" hidden>
+      <div class="roster-head">Roster <span class="hint">by position #</span></div>
+      <div class="roster-list"></div>
+    </div>
+    <label class="inline race-row"><span class="race-label">Race to</span> <input type="number" class="target" min="1" max="99"></label>
   </section>`;
 }
+
+const gameOptions = GAME_TYPES.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('');
+const raceUnit = { games: 'games', points: 'points', frames: 'frames', balls: 'games', teams: 'games' };
+
+// BCA team rosters: one input per position, with player library names offered as you type
+function rosterInputsHTML(count, cls) {
+  return Array.from({ length: count }, (_, i) =>
+    `<label class="roster-slot"><span>${i + 1}</span><input type="text" class="${cls}" data-i="${i}" maxlength="40" list="libraryNames" placeholder="Player ${i + 1}" aria-label="Position ${i + 1}"></label>`).join('');
+}
+
+// Toast when a team match is decided (stage 2) or every game is played (stage 1)
+function noteSheetEnd(wasOver) {
+  const m = S.match;
+  if (!teamFormat(m)) return;
+  const over = currentGame(m) < 0;
+  if (!over || wasOver) return;
+  const [a, b] = [m.p1, m.p2];
+  if (a.score === b.score) toast(`All games played: ${a.score}–${b.score}`);
+  else toast(`${(a.score > b.score ? a : b).name || 'Team'} wins the match ${Math.max(a.score, b.score)}–${Math.min(a.score, b.score)}`);
+}
+const sheetOver = () => !!teamFormat(S.match) && currentGame(S.match) < 0;
 
 const matchPlayers = $('#matchPlayers');
 matchPlayers.innerHTML = playerCardHTML('p1', 'Player 1') + playerCardHTML('p2', 'Player 2');
 
 function changeScore(side, delta) {
-  const m = S.match[side];
-  m.score = Math.max(0, Math.min(999, m.score + delta));
+  const wasOver = sheetOver();
+  addScore(S.match, side, delta);
   renderMatch();
   save('match');
+  noteSheetEnd(wasOver);
 }
 
 $$('.player-card', matchPlayers).forEach(card => {
@@ -189,10 +229,40 @@ $$('.player-card', matchPlayers).forEach(card => {
   }
   $('.minus', card).addEventListener('click', () => changeScore(side, -1));
   $('.plus', card).addEventListener('click', () => changeScore(side, +1));
-  $('.target', card).addEventListener('input', e => {
-    m().target = clampInt(e.target.value, 1, 99, m().target);
+  $$('.add-points', card).forEach(b => b.addEventListener('click', () => {
+    const wonGame = addPoints(S.match, side, Number(b.dataset.n));
+    renderMatch();
+    save('match');
+    if (wonGame) toast(`${sideLabel(S.match, side, S.players)} wins the game (${S.match.p1.score}–${S.match.p2.score})`);
+  }));
+  $('.ball-target', card).addEventListener('input', e => {
+    setBallTarget(S.match, side, e.target.value);
     save('match');
   });
+  $('.ball-target', card).addEventListener('change', e => { e.target.value = m().ballTarget; });
+  $('.target', card).addEventListener('input', e => {
+    setTarget(S.match, side, e.target.value);
+    save('match');
+  });
+  $('.target', card).addEventListener('change', e => { e.target.value = m().target; });
+  $('.roster-list', card).addEventListener('input', e => {
+    const i = Number(e.target.dataset.i);
+    if (!Array.isArray(m().roster)) return;
+    m().roster[i] = e.target.value;
+    renderSheet();
+    save('match');
+  });
+});
+
+$('#game').innerHTML = gameOptions;
+$('#game').addEventListener('change', e => {
+  setGameType(S.match, e.target.value);
+  renderAll();
+  save('match');
+  const g = gameType(S.match.game);
+  toast(teamFormat(S.match)?.allPlayed
+    ? `${g.label}: ${raceText(S.match)}, all played`
+    : `${g.label}: race set to ${S.match.p1.target} ${raceUnit[g.scoring]}${g.ballTarget ? `, ${g.ballTarget} balls a game` : ''}`);
 });
 
 $('#title').addEventListener('input', e => { S.match.title = e.target.value; renderMatchPicker(); save('match'); });
@@ -203,6 +273,7 @@ $$('#mode button').forEach(b => b.addEventListener('click', () => {
   save('match');
 }));
 $('#replayDate').addEventListener('input', e => { S.match.replayDate = e.target.value; save('match'); });
+$('#startsAt').addEventListener('input', e => { S.match.startsAt = e.target.value; save('match'); });
 $('#doubles').addEventListener('change', e => {
   S.match.doubles = e.target.checked;
   renderMatch();
@@ -239,14 +310,15 @@ function adsSummary(m) {
   return `Ads: library default (${n} on)`;
 }
 $('#showBoard').addEventListener('change', e => { S.settings.showBoard = e.target.checked; save('settings'); });
+const SWAP_CLEARS = 'Swapping sides also swaps the home and visiting teams. The lineup changes with the home team, so the score sheet will be cleared (results and subs). Swap anyway?';
 $('#swap').addEventListener('click', () => {
-  [S.match.p1, S.match.p2] = [S.match.p2, S.match.p1];
+  if (teamFormat(S.match) && sheetStarted(S.match) && !confirm(SWAP_CLEARS)) return;
+  swapSides(S.match);
   renderMatch();
   save('match');
 });
 $('#resetScores').addEventListener('click', () => {
-  S.match.p1.score = 0;
-  S.match.p2.score = 0;
+  resetScores(S.match);
   renderMatch();
   save('match');
 });
@@ -268,6 +340,7 @@ function renderMatch() {
   $$('#mode button').forEach(b => b.classList.toggle('active', b.dataset.v === mt.mode));
   $('#dateRow').hidden = mt.mode !== 'replay';
   setIfIdle($('#replayDate'), mt.replayDate || '');
+  setIfIdle($('#startsAt'), mt.startsAt || '');
   $('#matchAdsSummary').textContent = adsSummary(mt);
   $('#showBoard').checked = s.showBoard;
 
@@ -276,11 +349,20 @@ function renderMatch() {
     sorted.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
 
   $('#doubles').checked = mt.doubles;
+  const game = gameType(mt.game);
+  const limits = scoreLimits(mt);
+  const fmt = teamFormat(mt);
+  $('#game').value = game.id;
+  $('#doublesRow').hidden = !!fmt;
+  const libraryNames = sorted.map(p => `<option value="${esc(p.name)}"></option>`).join('');
+  if ($('#libraryNames').innerHTML !== libraryNames) $('#libraryNames').innerHTML = libraryNames;
   for (const side of ['p1', 'p2']) {
     const card = $(`.player-card[data-side=${side}]`);
     const m = S.match[side];
-    const label = mt.doubles ? card.dataset.label.replace('Player', 'Team') : card.dataset.label;
+    const label = fmt ? (sheetSide(mt, side) === 'h' ? 'Home team' : 'Visiting team')
+      : mt.doubles ? card.dataset.label.replace('Player', 'Team') : card.dataset.label;
     $('.slot[data-slot="1"] .slot-label', card).textContent = label;
+    card.classList.toggle('team-card', !!fmt);
 
     for (const box of $$('.slot', card)) {
       const slot = Number(box.dataset.slot);
@@ -294,8 +376,10 @@ function renderMatch() {
 
       const nameInput = $('.name', box);
       nameInput.disabled = !!player;
+      nameInput.placeholder = fmt ? 'Team name' : slot === 2 ? 'Partner name' : 'Player name';
       setIfIdle(nameInput, player ? player.name : m[nameKey]);
-      $('.save-player', box).hidden = !!player || !String(m[nameKey] || '').trim();
+      $('.save-player', box).hidden = !!fmt || !!player || !String(m[nameKey] || '').trim();
+      pick.hidden = !!fmt; // a team name is typed, not picked from the player library
 
       const avatar = $('.avatar', box);
       avatar.hidden = !player?.photo;
@@ -303,9 +387,85 @@ function renderMatch() {
     }
 
     $('.score-val', card).textContent = m.score;
-    setIfIdle($('.target', card), m.target);
+    const counts = $('.frame-points', card);
+    const balls = game.scoring === 'balls';
+    counts.hidden = game.scoring !== 'frames' && !balls;
+    counts.classList.toggle('balls', balls);
+    $('.points-label', counts).textContent = balls ? 'Balls this game (−1 for a foul)' : 'Frame points';
+    $('.points-val', card).textContent = m.points || 0;
+    $('.ball-race-row', counts).hidden = !balls;
+    if (balls) setIfIdle($('.ball-target', counts), m.ballTarget);
+    $('.race-label', card).textContent = `Race to (${raceUnit[game.scoring]})`;
+    $('.race-row', card).hidden = !!fmt?.allPlayed; // stage 1: every game is played
+    const target = $('.target', card);
+    target.max = limits.targetMax;
+    target.step = limits.targetStep;
+    setIfIdle(target, m.target);
+
+    const roster = $('.roster', card);
+    roster.hidden = !fmt;
+    if (fmt) {
+      const list = $('.roster-list', roster);
+      if (list.children.length !== fmt.players) list.innerHTML = rosterInputsHTML(fmt.players, 'roster-name');
+      $$('.roster-name', list).forEach((input, i) => setIfIdle(input, m.roster[i]));
+    }
   }
+  renderSheet();
 }
+
+// ---------------------------------------------------------------------------
+// BCA team score sheet
+// ---------------------------------------------------------------------------
+
+function renderSheet() {
+  const m = S.match;
+  const fmt = teamFormat(m);
+  $('#sheetCard').hidden = !fmt;
+  if (!fmt) return;
+  const home = m[m.sheet.home];
+  const visitor = m[m.sheet.home === 'p1' ? 'p2' : 'p1'];
+  const cur = currentGame(m);
+  $('#sheetHomeHead').textContent = `Home · ${home.name || 'Team'}`;
+  $('#sheetVisHead').textContent = `Visitor · ${visitor.name || 'Team'}`;
+  $('#sheetStatus').textContent = `(${home.score}–${visitor.score} · ${
+    sheetDecided(m) ? 'match over' : cur >= 0 ? `game ${cur + 1} of ${fmt.games.length}` : 'all games played'})`;
+  $('#sheetBody').innerHTML = fmt.games.map((_, i) => {
+    const g = sheetGame(m, i);
+    const w = m.sheet.results[i].w;
+    const cls = [i === cur ? 'cur' : '', i > 0 && g.round !== fmt.games[i - 1].round ? 'new-round' : ''].filter(Boolean).join(' ');
+    const dot = '<span class="brk" title="Breaks">●</span>';
+    const name = (hv, text, sub) => `<button type="button" class="sub-btn${sub ? ' is-sub' : ''}${w && w !== hv ? ' lost' : ''}" data-hv="${hv}" title="Enter a substitute for this game">${
+      g.brk === 'h' && hv === 'h' ? dot : ''}${esc(text)}${sub ? ' <small>(sub)</small>' : ''}${g.brk === 'v' && hv === 'v' ? dot : ''}</button>`;
+    const win = hv => `<button type="button" class="btn small wbtn${w === hv ? ' on' : ''}" data-hv="${hv}" aria-label="Game ${i + 1}: ${hv === 'h' ? 'home' : 'visitor'} wins">W</button>`;
+    return `<tr data-i="${i}" class="${cls}"><td>${i + 1}</td><td>${g.round}</td><td class="sh-h">${name('h', g.home, g.homeSub)}</td><td>${win('h')}</td><td>${win('v')}</td><td class="sh-v">${name('v', g.visitor, g.visitorSub)}</td></tr>`;
+  }).join('');
+}
+
+$('#sheetBody').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-hv]');
+  const row = e.target.closest('tr[data-i]');
+  if (!btn || !row) return;
+  const m = S.match;
+  const i = Number(row.dataset.i);
+  const hv = btn.dataset.hv;
+  if (btn.classList.contains('wbtn')) {
+    const wasOver = sheetOver();
+    setSheetResult(m, i, m.sheet.results[i].w === hv ? '' : hv);
+    renderMatch();
+    save('match');
+    noteSheetEnd(wasOver);
+  } else {
+    const g = sheetGame(m, i);
+    const r = m.sheet.results[i];
+    const team = hv === 'h' ? 'home' : 'visiting';
+    const pos = hv === 'h' ? g.h : g.v;
+    const name = prompt(`Game ${i + 1}: substitute for the ${team} team's position ${pos}.\nLeave empty to use the roster player.`, hv === 'h' ? r.hs : r.vs);
+    if (name === null) return;
+    setSheetSub(m, i, hv, name);
+    renderMatch();
+    save('match');
+  }
+});
 
 // Preview iframe scaling
 const previewWrap = $('#previewWrap');
@@ -329,15 +489,17 @@ function renderMatches() {
   $('#matchList').innerHTML = list.map(m => {
     const onAir = m.id === S.match.id;
     const when = m.mode === 'replay' ? `Replay${m.replayDate ? ' · ' + m.replayDate : ''}` : 'Live';
+    const starts = formatStart(m.startsAt);
     return `
     <li data-id="${esc(m.id)}" class="${onAir ? 'on-air' : ''}">
       <div class="grow match-info">
-        <div class="match-name">${onAir ? '<span class="onair-tag">On air</span>' : ''}${esc(matchLabel(m, S.players))}</div>
-        <div class="hint">${esc(sideName(m, "p1"))} <b>${m.p1.score}–${m.p2.score}</b> ${esc(sideName(m, "p2"))} · ${m.doubles ? "Doubles · " : ""}race ${m.p1.target}/${m.p2.target} · ${esc(when)} · ${esc(adsSummary(m))}</div>
+        <div class="match-name">${onAir ? '<span class="onair-tag">On air</span>' : ''}${esc(matchLabel(m, S.players))}${starts ? `<span class="match-start">${esc(starts)}</span>` : ''}</div>
+        <div class="hint">${esc(sideName(m, "p1"))} <b>${m.p1.score}–${m.p2.score}</b> ${esc(sideName(m, "p2"))} · ${esc(gameType(m.game).label)} · ${m.doubles ? "Doubles · " : ""}${esc(raceText(m).toLowerCase())} · ${esc(when)} · ${esc(adsSummary(m))}</div>
       </div>
       ${onAir ? '' : '<button class="btn small primary mair">Put on air</button>'}
       <button class="btn small medit">Edit</button>
       <button class="btn small mcopy" title="New match with the same players and settings, scores at 0">Copy</button>
+      <button class="btn small mpromo" title="Make an image to promote this match (YouTube thumbnail, Facebook post)">Promo image</button>
       <button class="btn small danger mdelete" ${onAir ? 'disabled title="Put another match on air first"' : ''}>Delete</button>
     </li>`;
   }).join('');
@@ -355,10 +517,11 @@ $('#matchList').addEventListener('click', e => {
     putOnAir(id);
   } else if (e.target.classList.contains('medit')) {
     openMatchDialog(id);
+  } else if (e.target.classList.contains('mpromo')) {
+    openPromo(id);
   } else if (e.target.classList.contains('mcopy')) {
     const copy = newMatch({ ...structuredClone(m), id: uid(), title: m.title ? `${m.title} (copy)` : '' });
-    copy.p1.score = 0;
-    copy.p2.score = 0;
+    resetScores(copy);
     S.matches.push(copy);
     renderAll();
     save('matches');
@@ -376,10 +539,12 @@ $('#matchList').addEventListener('click', e => {
 const dlg = $('#matchDialog');
 let draft = null;
 let draftIsNew = false;
+let draftHomeSwapped = false; // home/visiting swapped in the dialog: the live sheet starts over
 
 function openMatchDialog(id) {
   const src = id && listMatches(S).find(m => m.id === id);
   draftIsNew = !src;
+  draftHomeSwapped = false;
   draft = src ? structuredClone(src) : newMatch();
   $('#mdHeading').textContent = draftIsNew ? 'New match' : 'Edit match';
   $('#mdSaveAir').hidden = !draftIsNew && draft.id === S.match.id;
@@ -393,28 +558,47 @@ function renderDraft() {
   $$('#mdMode button').forEach(b => b.classList.toggle('active', b.dataset.v === draft.mode));
   $('#mdDateRow').hidden = draft.mode !== 'replay';
   $('#mdDate').value = draft.replayDate || '';
+  $('#mdStart').value = draft.startsAt || '';
+  $('#mdGame').value = gameType(draft.game).id;
 
   const sorted = [...S.players].sort((a, b) => a.name.localeCompare(b.name));
   const options = '<option value="">Custom name…</option>' +
     sorted.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   $('#mdDoubles').checked = draft.doubles;
+  const fmt = teamFormat(draft);
+  $('#mdDoublesRow').hidden = !!fmt;
+  $('#mdHomeRow').hidden = !fmt;
+  if (fmt) $('#mdHomeName').textContent = draft[draft.sheet.home].name || (draft.sheet.home === 'p1' ? 'Team 1' : 'Team 2');
   for (const box of $$('.md-player', dlg)) {
-    const ms = draft[box.dataset.side];
-    const n = box.dataset.side === 'p1' ? 1 : 2;
-    $('.md-side-label', box).textContent = `${draft.doubles ? 'Team' : 'Player'} ${n}`;
+    const side = box.dataset.side;
+    const ms = draft[side];
+    const n = side === 'p1' ? 1 : 2;
+    $('.md-side-label', box).textContent = fmt ? (sheetSide(draft, side) === 'h' ? 'Home team' : 'Visiting team')
+      : `${draft.doubles ? 'Team' : 'Player'} ${n}`;
     for (const slotEl of $$('.md-slot', box)) {
       const slot = Number(slotEl.dataset.slot);
-      slotEl.hidden = slot === 2 && !draft.doubles;
+      slotEl.hidden = slot === 2 && (!draft.doubles || !!fmt);
       const [idKey, nameKey] = slotKeys(slot);
       const player = ms[idKey] && playerById(ms[idKey]);
       const pick = $('.md-pick', slotEl);
       pick.innerHTML = options;
       pick.value = player ? player.id : '';
+      pick.hidden = !!fmt;
       const name = $('.md-name', slotEl);
       name.value = player ? player.name : ms[nameKey] || '';
       name.disabled = !!player;
+      if (slot === 1) name.placeholder = fmt ? 'Team name' : `Player ${n} name`;
     }
-    $('.md-target', box).value = ms.target;
+    $('.md-race-row', box).hidden = !!fmt?.allPlayed;
+    const roster = $('.md-roster', box);
+    roster.hidden = !fmt;
+    roster.innerHTML = fmt ? '<span class="roster-head">Roster <span class="hint">by position #</span></span>' + rosterInputsHTML(fmt.players, 'md-roster-name') : '';
+    $$('.md-roster-name', roster).forEach((input, i) => { input.value = ms.roster[i] || ''; });
+    const target = $('.md-target', box);
+    target.max = scoreLimits(draft).targetMax;
+    target.value = ms.target;
+    $('.md-ball-row', box).hidden = gameType(draft.game).scoring !== 'balls';
+    $('.md-ball-target', box).value = ms.ballTarget || '';
   }
   renderDraftAds();
 }
@@ -441,7 +625,20 @@ $$('#mdMode button').forEach(b => b.addEventListener('click', () => {
   renderDraft();
 }));
 $('#mdDate').addEventListener('input', e => { draft.replayDate = e.target.value; });
+$('#mdStart').addEventListener('input', e => { draft.startsAt = e.target.value; });
+$('#mdGame').innerHTML = gameOptions;
+$('#mdGame').addEventListener('change', e => { setGameType(draft, e.target.value); renderDraft(); });
 $('#mdDoubles').addEventListener('change', e => { draft.doubles = e.target.checked; renderDraft(); });
+$('#mdSwapHome').addEventListener('click', () => {
+  // The live sheet may have results the dialog's copy doesn't, so check both.
+  const live = draft.id === S.match.id ? S.match : null;
+  if ((sheetStarted(draft) || (live && sheetStarted(live)))
+    && !confirm('The lineup changes with the home team, so the score sheet will be cleared (results and subs). Swap anyway?')) return;
+  swapHome(draft);
+  draftHomeSwapped = true;
+  renderDraft();
+});
+for (const input of $$('.md-name', dlg)) input.addEventListener('change', () => { if (teamFormat(draft)) $('#mdHomeName').textContent = draft[draft.sheet.home].name || ''; });
 for (const box of $$('.md-player', dlg)) {
   const ms = () => draft[box.dataset.side];
   for (const slotEl of $$('.md-slot', box)) {
@@ -455,8 +652,16 @@ for (const box of $$('.md-player', dlg)) {
     $('.md-name', slotEl).addEventListener('input', e => { ms()[nameKey] = e.target.value; });
   }
   $('.md-target', box).addEventListener('change', e => {
-    ms().target = clampInt(e.target.value, 1, 99, ms().target);
+    setTarget(draft, box.dataset.side, e.target.value);
     e.target.value = ms().target;
+  });
+  $('.md-ball-target', box).addEventListener('change', e => {
+    setBallTarget(draft, box.dataset.side, e.target.value);
+    e.target.value = ms().ballTarget;
+  });
+  $('.md-roster', box).addEventListener('input', e => {
+    if (!e.target.classList.contains('md-roster-name') || !Array.isArray(ms().roster)) return;
+    ms().roster[Number(e.target.dataset.i)] = e.target.value;
   });
 }
 $$('input[name=mdAds]', dlg).forEach(r => r.addEventListener('change', () => {
@@ -474,8 +679,15 @@ function commitDraft(putAirAfter) {
   const d = draft;
   if (d.id === S.match.id) {
     // Keep the live scores: the phone may have changed them while this was open.
-    d.p1.score = S.match.p1.score;
-    d.p2.score = S.match.p2.score;
+    // Team matches keep the live score sheet's results (the subs and rosters come from the dialog).
+    if (teamFormat(d) && d.game === S.match.game && !draftHomeSwapped) {
+      d.sheet.results = S.match.sheet.results.map((r, i) => ({ ...r, hs: d.sheet.results[i].hs, vs: d.sheet.results[i].vs }));
+    }
+    for (const side of ['p1', 'p2']) {
+      d[side].score = S.match[side].score;
+      d[side].points = d.game === S.match.game ? S.match[side].points : 0;
+      addScore(d, side, 0); // keeps it within the (possibly new) game type's limits; recounts a team sheet
+    }
     S.match = d;
     save('match');
   } else {
@@ -493,6 +705,85 @@ function commitDraft(putAirAfter) {
 $('#matchForm').addEventListener('submit', e => { e.preventDefault(); commitDraft(false); });
 $('#mdSaveAir').addEventListener('click', () => commitDraft(true));
 $('#mdCancel').addEventListener('click', () => dlg.close());
+
+// ---------------------------------------------------------------------------
+// Promo images
+// ---------------------------------------------------------------------------
+
+const promoDlg = $('#promoDialog');
+const promoCanvas = $('#promoCanvas');
+let promoMatchId = null;
+let promoBackground = 0; // picked at random each time the dialog opens
+let promoDrawing = Promise.resolve();
+$('#promoSize').innerHTML = PROMO_SIZES.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join('');
+
+function promoMatch() { return listMatches(S).find(m => m.id === promoMatchId); }
+
+function drawPromoNow() {
+  const m = promoMatch();
+  if (!m) return promoDrawing;
+  promoDrawing = drawPromo(promoCanvas, m, {
+    size: $('#promoSize').value,
+    headline: $('#promoHeadline').value,
+    players: S.players,
+    settings: S.settings,
+    background: promoBackground,
+  }).catch(err => toast('Could not draw the image: ' + err.message, true));
+  return promoDrawing;
+}
+
+function openPromo(id) {
+  promoMatchId = id;
+  const m = promoMatch();
+  if (!m) return;
+  $('#promoHeadline').value = defaultHeadline(m);
+  promoBackground = randomBackground(promoBackground);
+  $('#promoYoutube').value = S.settings.youtube ?? '';
+  promoDlg.showModal();
+  drawPromoNow();
+}
+
+function promoFileName() {
+  const m = promoMatch();
+  const slug = matchLabel(m, S.players).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  return `${slug || 'match'}-${$('#promoSize').value}.png`;
+}
+
+const promoBlob = () => promoDrawing.then(() => new Promise(resolve => promoCanvas.toBlob(resolve, 'image/png')));
+
+$('#promoSize').addEventListener('change', drawPromoNow);
+let headlineTimer;
+$('#promoHeadline').addEventListener('input', () => { clearTimeout(headlineTimer); headlineTimer = setTimeout(drawPromoNow, 150); });
+// The channel is saved, so every promo image uses it
+$('#promoYoutube').addEventListener('input', e => {
+  S.settings.youtube = e.target.value.trim();
+  save('settings');
+  clearTimeout(headlineTimer);
+  headlineTimer = setTimeout(drawPromoNow, 150);
+});
+$('#promoClose').addEventListener('click', () => promoDlg.close());
+$('#promoShuffle').addEventListener('click', () => { promoBackground = randomBackground(promoBackground); drawPromoNow(); });
+$('#promoDownload').addEventListener('click', async () => {
+  const blob = await promoBlob();
+  if (!blob) return toast('Could not make the image', true);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = promoFileName();
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast('Image downloaded');
+});
+$('#promoCopy').hidden = !(navigator.clipboard?.write && window.ClipboardItem);
+$('#promoCopy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': promoBlob() })]);
+    toast('Image copied: paste it into a Facebook post');
+  } catch (err) {
+    toast('Copying images isn\'t allowed here; use Download instead', true);
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Players tab
@@ -709,6 +1000,184 @@ $('#adList').addEventListener('click', e => {
 });
 
 // ---------------------------------------------------------------------------
+// Ad pages tab: full-screen store pages (overlay.html?scene=store)
+// ---------------------------------------------------------------------------
+
+const storeSceneUrl = new URL('overlay.html?scene=store', location.href).href;
+$('#storeSceneUrl').value = storeSceneUrl;
+$('#viewStore').href = storeSceneUrl + '&bg=1';
+$('#copyStoreUrl').addEventListener('click', () => copy(storeSceneUrl, 'Ad pages URL'));
+
+$('#storeSeconds').addEventListener('change', e => {
+  S.settings.store.seconds = clampInt(e.target.value, 5, 600, 20);
+  e.target.value = S.settings.store.seconds;
+  save('settings');
+});
+$('#storeHeading').addEventListener('input', e => { S.settings.store.heading = e.target.value; save('settings'); });
+$('#storeHeadline').addEventListener('input', e => { S.settings.store.headline = e.target.value; save('settings'); });
+$('#storePointsText').addEventListener('input', e => { S.settings.store.points = e.target.value; save('settings'); });
+$('#storeCall').addEventListener('input', e => { S.settings.store.call = e.target.value; save('settings'); });
+
+const adPageById = id => S.adPages.find(p => p.id === id);
+const adPageList = $('#adPageList');
+let adPagesStale = false; // redraw waits while you're typing in the list
+
+function adProductHTML(x) {
+  return `
+    <li class="ap-product" data-pid="${esc(x.id)}">
+      <span class="thumb ap-thumb">${x.image ? `<img src="${esc(x.image)}" alt="">` : ''}</span>
+      <div class="ap-fields">
+        <input type="text" class="ap-name" value="${esc(x.name)}" placeholder="Product name" maxlength="80" aria-label="Product name">
+        <div class="row">
+          <label class="inline">$ <input type="number" class="ap-price" value="${x.price ?? ''}" min="0" step="0.01" placeholder="Price" aria-label="Price"></label>
+          <input type="url" class="ap-image grow" value="${esc(x.image)}" placeholder="Photo URL" aria-label="Photo URL">
+        </div>
+      </div>
+      <div class="ap-product-actions">
+        ${x.url ? `<a class="btn small" href="${esc(x.url)}" target="_blank" rel="noopener" title="Open the store page">Store</a>` : ''}
+        <button type="button" class="btn small ap-pup" title="Move left">↑</button>
+        <button type="button" class="btn small danger ap-premove" title="Remove from this page">✕</button>
+      </div>
+    </li>`;
+}
+
+// `force`: your own button presses redraw straight away; changes from another device wait
+// until you leave the field you're typing in.
+function renderAdPages(force = false) {
+  if (!force && adPageList.contains(document.activeElement)) { adPagesStale = true; return; }
+  adPagesStale = false;
+  const st = S.settings.store;
+  setIfIdle($('#storeSeconds'), st.seconds);
+  setIfIdle($('#storeHeading'), st.heading);
+  setIfIdle($('#storeHeadline'), st.headline);
+  setIfIdle($('#storePointsText'), st.points);
+  setIfIdle($('#storeCall'), st.call);
+  $('#adPageCount').textContent = `(${S.adPages.length})`;
+  adPageList.innerHTML = S.adPages.length ? S.adPages.map((p, i) => `
+    <div class="adpage${p.enabled ? '' : ' off'}" data-id="${esc(p.id)}">
+      <div class="adpage-head">
+        <label class="toggle" title="Show this page"><input type="checkbox" class="ap-on" ${p.enabled ? 'checked' : ''}><span></span></label>
+        <input type="text" class="ap-title grow" value="${esc(p.title)}" placeholder="Category, e.g. Meucci Cues" maxlength="40" aria-label="Page title">
+        <label class="inline">Seconds <input type="number" class="ap-seconds" value="${p.seconds || ''}" min="5" max="600" placeholder="${st.seconds}"></label>
+        <button type="button" class="btn small ap-up" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button>
+        <button type="button" class="btn small ap-down" ${i === S.adPages.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
+        <a class="btn small" href="${esc(storeSceneUrl)}&amp;bg=1&amp;page=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="Show only this page">Preview</a>
+        <button type="button" class="btn small danger ap-delete">Delete</button>
+      </div>
+      <ul class="ap-products">${p.products.map(adProductHTML).join('')}</ul>
+      ${p.products.length > 8 ? '<p class="hint warn">Only the first 8 products are shown.</p>' : ''}
+      <div class="ap-add">
+        <textarea class="ap-links" rows="2" placeholder="Paste product links from bigboytourneys.com, one per line"></textarea>
+        <div class="row">
+          <button type="button" class="btn ap-addlinks">Add products</button>
+          <button type="button" class="btn small ap-addblank" title="Add a product by hand">+ By hand</button>
+        </div>
+      </div>
+    </div>`).join('') : '<p class="hint">No ad pages yet.</p>';
+}
+adPageList.addEventListener('focusout', () => setTimeout(() => { if (adPagesStale) renderAdPages(); }));
+
+$('#newAdPage').addEventListener('click', () => {
+  S.adPages.push(newAdPage());
+  renderAdPages(true);
+  save('adPages');
+  $('.adpage:last-child .ap-title', adPageList)?.focus();
+});
+
+// Typing: change the data and save, without redrawing (so the cursor stays put)
+adPageList.addEventListener('input', e => {
+  const page = adPageById(e.target.closest('.adpage')?.dataset.id);
+  if (!page) return;
+  const li = e.target.closest('.ap-product');
+  const x = li && page.products.find(p => p.id === li.dataset.pid);
+  const v = e.target.value;
+  if (e.target.classList.contains('ap-title')) page.title = v;
+  else if (e.target.classList.contains('ap-seconds')) page.seconds = v === '' ? 0 : clampInt(v, 5, 600, 0);
+  else if (x && e.target.classList.contains('ap-name')) x.name = v;
+  else if (x && e.target.classList.contains('ap-price')) x.price = v === '' ? null : Math.max(0, Number(v)) || 0;
+  else if (x && e.target.classList.contains('ap-image')) {
+    x.image = v.trim();
+    const thumb = $('.ap-thumb', li);
+    thumb.innerHTML = /^https?:\/\//.test(x.image) ? `<img src="${esc(x.image)}" alt="">` : '';
+  } else return;
+  save('adPages');
+});
+
+adPageList.addEventListener('change', e => {
+  const page = adPageById(e.target.closest('.adpage')?.dataset.id);
+  if (!page || !e.target.classList.contains('ap-on')) return;
+  page.enabled = e.target.checked;
+  e.target.closest('.adpage').classList.toggle('off', !page.enabled);
+  save('adPages');
+});
+
+adPageList.addEventListener('click', async e => {
+  const btn = e.target.closest('button');
+  const box = e.target.closest('.adpage');
+  const page = box && adPageById(box.dataset.id);
+  if (!btn || !page) return;
+  const i = S.adPages.indexOf(page);
+  const li = btn.closest('.ap-product');
+  const pi = li ? page.products.findIndex(p => p.id === li.dataset.pid) : -1;
+  const move = (list, from, to) => list.splice(to, 0, list.splice(from, 1)[0]);
+  if (btn.classList.contains('ap-up') && i > 0) move(S.adPages, i, i - 1);
+  else if (btn.classList.contains('ap-down') && i < S.adPages.length - 1) move(S.adPages, i, i + 1);
+  else if (btn.classList.contains('ap-delete')) {
+    if (!confirm(`Delete the ad page "${page.title || 'Untitled'}"?`)) return;
+    S.adPages.splice(i, 1);
+  } else if (btn.classList.contains('ap-pup') && pi > 0) move(page.products, pi, pi - 1);
+  else if (btn.classList.contains('ap-premove') && pi >= 0) page.products.splice(pi, 1);
+  else if (btn.classList.contains('ap-addblank')) page.products.push(newProduct());
+  else if (btn.classList.contains('ap-addlinks')) { await addProductLinks(page, box, btn); return; }
+  else return;
+  renderAdPages(true);
+  save('adPages');
+});
+
+// Reads each pasted link through the API (browsers can't read the store's pages themselves).
+async function addProductLinks(page, box, btn) {
+  const area = $('.ap-links', box);
+  const links = [...new Set(area.value.split(/[\s,]+/).map(s => s.trim()).filter(s => /^https?:\/\//i.test(s)))]
+    .filter(link => !page.products.some(p => p.url && sameLink(p.url, link)));
+  if (!links.length) { toast(area.value.trim() ? 'Those products are already on this page' : 'Paste product links first', !area.value.trim()); return; }
+  btn.disabled = true;
+  btn.textContent = `Reading ${links.length}…`;
+  const failed = [];
+  const found = await Promise.all(links.map(async link => {
+    try {
+      const res = await fetch('/api/product?url=' + encodeURIComponent(link), { cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || (res.status === 404 ? 'not found' : `error ${res.status}`));
+      return newProduct({ url: body.url, name: body.name, price: body.price, image: body.image });
+    } catch (err) {
+      failed.push(`${link.split('/').pop()}: ${err.message}`);
+      return null;
+    }
+  }));
+  btn.blur();
+  // A page that's been deleted meanwhile is left alone.
+  if (!adPageById(page.id)) return;
+  page.products.push(...found.filter(Boolean));
+  if (!page.title && found[0]) page.title = guessTitle(found.filter(Boolean));
+  area.value = failed.length ? links.filter((_, k) => !found[k]).join('\n') : '';
+  const kept = area.value;
+  renderAdPages(true);
+  $(`.adpage[data-id="${CSS.escape(page.id)}"] .ap-links`, adPageList).value = kept;
+  save('adPages');
+  const added = found.filter(Boolean).length;
+  if (failed.length) toast(`Added ${added}. Couldn't read ${failed.length} (left in the box): ${failed.join('; ')}`, true);
+  else toast(`Added ${added} product${added === 1 ? '' : 's'}`);
+}
+
+const sameLink = (a, b) => { try { return new URL(a).href.toLowerCase() === new URL(b).href.toLowerCase(); } catch { return a === b; } };
+
+// A starting title from the products' first word, e.g. "Meucci" -> "Meucci"
+function guessTitle(products) {
+  const first = products.map(p => p.name.split(/\s+/)[0]).filter(Boolean);
+  return first.length && first.every(w => w === first[0]) ? first[0] : '';
+}
+
+// ---------------------------------------------------------------------------
 // Settings tab
 // ---------------------------------------------------------------------------
 
@@ -755,6 +1224,7 @@ $('#logoNone').addEventListener('click', () => {
 $('#logoStyle').addEventListener('change', e => { S.settings.logoStyle = e.target.value; save('settings'); });
 $('#accent').addEventListener('input', e => { S.settings.accent = e.target.value; save('settings'); });
 $('#position').addEventListener('change', e => { S.settings.position = e.target.value; save('settings'); });
+$('#sheetPos').addEventListener('change', e => { S.settings.sheetPos = e.target.value; save('settings'); });
 $('#scale').addEventListener('input', e => {
   S.settings.scale = Number(e.target.value);
   $('#scaleOut').textContent = Math.round(S.settings.scale * 100) + '%';
@@ -809,6 +1279,7 @@ function renderSettings() {
   $('#logoStyle').value = s.logoStyle;
   $('#accent').value = s.accent;
   $('#position').value = s.position;
+  $('#sheetPos').value = s.sheetPos || 'left';
   $('#scale').value = s.scale;
   $('#scaleOut').textContent = Math.round(s.scale * 100) + '%';
   $('#showAds').checked = s.showAds;
@@ -914,6 +1385,7 @@ $('#exportBtn').addEventListener('click', async () => {
       matches: S.matches,
       players: await Promise.all(S.players.map(async p => ({ ...p, photo: await inlineImage(p.photo) }))),
       ads: await Promise.all(S.ads.map(async a => ({ ...a, image: await inlineImage(a.image) }))),
+      adPages: S.adPages, // product photos stay as links to the store
     };
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -933,7 +1405,7 @@ $('#importFile').addEventListener('change', async e => {
   try {
     const data = JSON.parse(await file.text());
     if (data.app !== 'BigBoyOverlay') throw new Error('This is not a Big Boy Overlay backup file.');
-    if (!confirm(`Replace your current matches (${listMatches(S).length}), players (${S.players.length}), ads (${S.ads.length}) and settings with this backup?`)) return;
+    if (!confirm(`Replace your current matches (${listMatches(S).length}), players (${S.players.length}), ads (${S.ads.length}), ad pages (${S.adPages.length}) and settings with this backup?`)) return;
     toast('Importing…');
     const next = withDefaults(data);
     for (const k of ['obsHost', 'obsPort', 'obsPassword', 'obsAuto', 'title', 'mode', 'replayDate']) delete next.settings[k]; // from old backups
@@ -956,6 +1428,7 @@ function renderAll() {
   renderMatches();
   renderPlayers();
   renderAds();
+  renderAdPages();
   renderSettings();
 }
 

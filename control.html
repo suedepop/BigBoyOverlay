@@ -23,6 +23,7 @@
     <button role="tab" data-tab="matches">Matches</button>
     <button role="tab" data-tab="players">Players</button>
     <button role="tab" data-tab="ads">Ads</button>
+    <button role="tab" data-tab="adpages">Ad pages</button>
     <button role="tab" data-tab="settings">Settings</button>
   </nav>
 
@@ -48,6 +49,14 @@
           <span>Title</span>
           <input id="title" type="text" placeholder="e.g. Saturday 9-Ball Open · Semifinal" maxlength="80">
         </label>
+        <label class="field">
+          <span>Game</span>
+          <select id="game"></select>
+        </label>
+        <label class="field">
+          <span>Starts</span>
+          <input id="startsAt" type="datetime-local">
+        </label>
         <div class="field">
           <span>Broadcast</span>
           <div class="seg" id="mode">
@@ -59,7 +68,7 @@
           <span>Replay date</span>
           <input id="replayDate" type="date">
         </label>
-        <label class="toggle doubles-toggle"><input type="checkbox" id="doubles"><span>Doubles (2 players per side)</span></label>
+        <label class="toggle doubles-toggle" id="doublesRow"><input type="checkbox" id="doubles"><span>Doubles (2 players per side)</span></label>
         <div class="row ads-summary">
           <span class="hint" id="matchAdsSummary"></span>
           <button class="btn small" id="editActiveAds">Choose ads</button>
@@ -67,6 +76,19 @@
       </div>
 
       <div class="players-grid" id="matchPlayers"></div>
+
+      <!-- BCA team matches: the score sheet -->
+      <div class="card sheet-card" id="sheetCard" hidden>
+        <div class="list-head">
+          <h3>Score sheet <span class="count" id="sheetStatus"></span></h3>
+        </div>
+        <p class="hint">Click <b>W</b> for the winner of each game (click again to clear). <b>+</b> on a team records the game being played; <b>−</b> takes back its last win. Click a player's name to enter a substitute for that game. ● breaks.</p>
+        <table class="sheet-table">
+          <thead><tr><th>Game</th><th>Rd</th><th class="sh-h" id="sheetHomeHead">Home</th><th>W</th><th>W</th><th class="sh-v" id="sheetVisHead">Visitor</th></tr></thead>
+          <tbody id="sheetBody"></tbody>
+        </table>
+      </div>
+      <datalist id="libraryNames"></datalist>
 
       <div class="card actions">
         <button class="btn" id="swap">⇄ Swap sides</button>
@@ -128,6 +150,47 @@
         <p class="hint">Ads that are switched on are the default rotation, in this order. A match can pick its own ads instead (Matches → Edit). GIFs stay animated.</p>
         <p class="hint warn" id="adsOverrideNote" hidden></p>
         <ul class="list" id="adList"></ul>
+      </div>
+    </section>
+
+    <!-- ============================================================ AD PAGES -->
+    <section class="panel" data-panel="adpages">
+      <div class="card">
+        <h3>Store ad pages</h3>
+        <p class="hint">Full-screen pages that take turns, each a category of products from the store. In OBS, add a <b>Browser</b> source (1920×1080) with this URL to its own scene, and switch to it between matches.</p>
+        <div class="row">
+          <input type="text" id="storeSceneUrl" readonly aria-label="Ad pages URL for OBS">
+          <button class="btn" id="copyStoreUrl">Copy</button>
+          <a class="btn" id="viewStore" target="_blank" rel="noopener">View</a>
+        </div>
+        <div class="row wrap">
+          <label class="inline">Seconds per page <input type="number" id="storeSeconds" min="5" max="600"></label>
+          <span class="hint">(a page can have its own)</span>
+        </div>
+        <label class="field">
+          <span>Heading at the top of every page (the category goes under it)</span>
+          <input type="text" id="storeHeading" maxlength="60">
+        </label>
+        <label class="field">
+          <span>Banner (the web address is shown big)</span>
+          <input type="text" id="storeHeadline" maxlength="80">
+        </label>
+        <label class="field">
+          <span>Points, one per line</span>
+          <textarea id="storePointsText" rows="3" maxlength="300"></textarea>
+        </label>
+        <label class="field">
+          <span>Call line</span>
+          <input type="text" id="storeCall" maxlength="80">
+        </label>
+      </div>
+      <div class="card">
+        <div class="list-head">
+          <h3>Pages <span class="count" id="adPageCount"></span></h3>
+          <button class="btn primary" id="newAdPage">+ New page</button>
+        </div>
+        <p class="hint">Paste product links from bigboytourneys.com and the name, price and photo are filled in. Up to 6 products fit one row; 7 or 8 make two rows.</p>
+        <div id="adPageList"></div>
       </div>
     </section>
 
@@ -204,6 +267,14 @@
           </label>
         </div>
         <label class="field">
+          <span>BCA team score sheet</span>
+          <select id="sheetPos">
+            <option value="left">Left side (top)</option>
+            <option value="right">Right side (bottom)</option>
+            <option value="off">Hidden</option>
+          </select>
+        </label>
+        <label class="field">
           <span>Scoreboard size <output id="scaleOut"></output></span>
           <input type="range" id="scale" min="0.6" max="1.4" step="0.05">
         </label>
@@ -251,6 +322,14 @@
         <span>Title</span>
         <input id="mdTitle" type="text" placeholder="e.g. Saturday 9-Ball Open · Semifinal" maxlength="80">
       </label>
+      <label class="field">
+        <span>Game</span>
+        <select id="mdGame"></select>
+      </label>
+      <label class="field">
+        <span>Starts (date and time)</span>
+        <input id="mdStart" type="datetime-local">
+      </label>
       <div class="field">
         <span>Broadcast</span>
         <div class="seg" id="mdMode">
@@ -262,7 +341,11 @@
         <span>Replay date</span>
         <input id="mdDate" type="date">
       </label>
-      <label class="toggle doubles-toggle"><input type="checkbox" id="mdDoubles"><span>Doubles (2 players per side)</span></label>
+      <label class="toggle doubles-toggle" id="mdDoublesRow"><input type="checkbox" id="mdDoubles"><span>Doubles (2 players per side)</span></label>
+      <div class="row md-home-row" id="mdHomeRow" hidden>
+        <span class="hint">Home team: <b id="mdHomeName"></b></span>
+        <button type="button" class="btn small" id="mdSwapHome">⇄ Swap home / visiting team</button>
+      </div>
       <div class="md-players">
         <div class="md-player" data-side="p1">
           <b class="md-side-label">Player 1</b>
@@ -274,7 +357,9 @@
             <select class="md-pick" aria-label="Player 1 partner from library"></select>
             <input type="text" class="md-name" placeholder="Partner name" maxlength="40" aria-label="Player 1 partner name">
           </div>
-          <label class="inline">Race to <input type="number" class="md-target" min="1" max="99"></label>
+          <label class="inline md-race-row">Race to <input type="number" class="md-target" min="1" max="99"></label>
+          <label class="inline md-ball-row">Balls to win a game <input type="number" class="md-ball-target" min="1" max="99"></label>
+          <div class="md-roster" hidden></div>
         </div>
         <div class="md-player" data-side="p2">
           <b class="md-side-label">Player 2</b>
@@ -286,7 +371,9 @@
             <select class="md-pick" aria-label="Player 2 partner from library"></select>
             <input type="text" class="md-name" placeholder="Partner name" maxlength="40" aria-label="Player 2 partner name">
           </div>
-          <label class="inline">Race to <input type="number" class="md-target" min="1" max="99"></label>
+          <label class="inline md-race-row">Race to <input type="number" class="md-target" min="1" max="99"></label>
+          <label class="inline md-ball-row">Balls to win a game <input type="number" class="md-ball-target" min="1" max="99"></label>
+          <div class="md-roster" hidden></div>
         </div>
       </div>
       <div class="field">
@@ -301,6 +388,33 @@
         <button type="submit" class="btn primary" id="mdSave">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Promo image for a match (YouTube thumbnail, Facebook post) -->
+  <dialog class="dialog promo-dialog" id="promoDialog">
+    <h3>Promo image</h3>
+    <div class="promo-preview"><canvas id="promoCanvas" aria-label="Promo image preview"></canvas></div>
+    <div class="promo-fields">
+      <label class="field">
+        <span>Size</span>
+        <select id="promoSize"></select>
+      </label>
+      <label class="field">
+        <span>Headline</span>
+        <input id="promoHeadline" type="text" maxlength="40" placeholder="e.g. Upcoming match">
+      </label>
+      <label class="field">
+        <span>YouTube channel (empty to leave it off)</span>
+        <input id="promoYoutube" type="text" maxlength="40" placeholder="@bigboytourneys">
+      </label>
+    </div>
+    <p class="hint" id="promoHint">Uses the match's title, players, photos, game type, race and start time, and the logo and accent color from Settings. Edit the match to change those.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="promoClose">Close</button>
+      <button type="button" class="btn" id="promoShuffle" title="Use a different pool hall photo">↻ Another background</button>
+      <button type="button" class="btn" id="promoCopy">Copy image</button>
+      <button type="button" class="btn primary" id="promoDownload">Download PNG</button>
+    </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

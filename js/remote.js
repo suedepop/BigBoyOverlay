@@ -2,12 +2,14 @@
 import {
   withDefaults, buildPayload, today, listMatches, activateMatch, matchLabel, slotKeys,
   GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, sideLabel, raceText,
+  replayScene,
   teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, swapSides, sheetStarted,
   canUseSets, setsOn, setsInfo, setSets, setsMessage, setsValue, isMixed, mixedGame, switchMixed,
 } from './state.js';
 import { openStore } from './store.js';
 import { ensureLoggedIn } from './auth.js';
 import { publishLocal } from './sync.js';
+import { RelayWatcher } from './relay.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -119,6 +121,50 @@ $('#activeMatch').addEventListener('change', e => {
   render();
   save(...keys);
   toast(`On air: ${matchLabel(S.match, S.players)}`);
+});
+
+// OBS scenes: switched by the control panel on the OBS computer (see relay.js)
+let scenePending = '';
+let sceneTimer = null;
+const relay = new RelayWatcher(() => {
+  if (scenePending && relay.state.live === scenePending) { scenePending = ''; clearTimeout(sceneTimer); }
+  renderScenes();
+});
+function renderScenes() {
+  const on = relay.online;
+  $('#rScenes').hidden = store?.mode !== 'server'; // shown with a note while OBS isn't connected
+  $('#rScenesOff').hidden = on;
+  const html = on ? relay.state.scenes.map(name => `<button class="r-scene${name === relay.state.live ? ' live' : ''}${name === scenePending ? ' pending' : ''}" data-scene="${esc(name)}">${esc(name)}</button>`).join('') : '';
+  const list = $('#rSceneList');
+  if (list.innerHTML !== html) list.innerHTML = html;
+  const rScene = on ? replayScene(S.settings, relay.state.scenes) : '';
+  $('#rReplay').hidden = !rScene;
+  const replayLive = !!rScene && relay.state.live === rScene;
+  $('#rReplayGo').textContent = replayLive ? '▶ Again' : '▶ Instant replay';
+  $('#rReplayStop').hidden = !replayLive;
+}
+$('#rReplayGo').addEventListener('click', () => {
+  navigator.vibrate?.(15);
+  relay.request('', 'replay').catch(err => toast(err.message, true));
+});
+$('#rReplayStop').addEventListener('click', () => {
+  navigator.vibrate?.(15);
+  relay.request('', 'replay-stop').catch(err => toast(err.message, true));
+});
+$('#rSceneList').addEventListener('click', e => {
+  const b = e.target.closest('.r-scene');
+  if (!b || b.dataset.scene === relay.state.live) return;
+  scenePending = b.dataset.scene;
+  navigator.vibrate?.(15);
+  renderScenes();
+  relay.request(scenePending).catch(err => toast(err.message, true));
+  clearTimeout(sceneTimer);
+  sceneTimer = setTimeout(() => {
+    if (!scenePending) return;
+    scenePending = '';
+    renderScenes();
+    toast('OBS did not switch. Check the control panel in OBS.', true);
+  }, 10000);
 });
 
 $('#replayDate').addEventListener('input', e => { S.match.replayDate = e.target.value; save('match'); });
@@ -314,7 +360,9 @@ document.addEventListener('visibilitychange', keepAwake);
     const fresh = withDefaults(store.docs);
     for (const k of keys) S[k] = fresh[k];
     render();
+    if (keys.includes('settings')) renderScenes(); // the replay scene may have changed
   });
+  if (store.mode === 'server') relay.start();
   render();
   renderSync();
 })();

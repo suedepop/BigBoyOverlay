@@ -1,4 +1,5 @@
-import { ObsClient, publishLocal, OBS_EVENT } from './sync.js';
+import { ObsClient, publishLocal, OBS_EVENT, EVENTS_SCENES, cleanHost } from './sync.js';
+import { RelayWatcher, putRelay, startCommandWatch, RELAY_HEARTBEAT_MS } from './relay.js';
 import { processImage, readFile, looksLightOnTransparent } from './image.js';
 import {
   defaults, withDefaults, buildPayload, today, KEYS, uid, SCENES,
@@ -6,6 +7,7 @@ import {
   GAME_TYPES, gameType, scoreLimits, setGameType, addScore, addPoints, setTarget, setBallTarget, resetScores, formatStart, raceText,
   newAdPage, newProduct, formatPrice,
   teamFormat, sheetSide, sheetGame, currentGame, sheetDecided, setSheetResult, setSheetSub, swapSides, swapHome, sheetStarted,
+  replayScene, replaySeconds,
   canUseSets, setsOn, setsInfo, setSets, setsMessage, setsValue, scoreText, isMixed, mixedGame, switchMixed,
 } from './state.js';
 import { PROMO_SIZES, drawPromo, defaultHeadline, randomBackground } from './promo.js';
@@ -1364,7 +1366,7 @@ $('#logoutBtn').addEventListener('click', async () => {
 });
 
 // OBS connection (stored per device)
-$('#obsHost').addEventListener('change', e => { obsCfg.host = e.target.value.trim() || 'localhost'; saveObsCfg(); });
+$('#obsHost').addEventListener('change', e => { obsCfg.host = cleanHost(e.target.value) || 'localhost'; e.target.value = obsCfg.host; saveObsCfg(); });
 $('#obsPort').addEventListener('change', e => { obsCfg.port = clampInt(e.target.value, 1, 65535, 4455); e.target.value = obsCfg.port; saveObsCfg(); });
 $('#obsPassword').addEventListener('change', e => { obsCfg.password = e.target.value; saveObsCfg(); });
 $('#obsAuto').addEventListener('change', e => { obsCfg.auto = e.target.checked; saveObsCfg(); });
@@ -1411,8 +1413,275 @@ obs.addEventListener('status', () => {
   if (obs.status === 'connected') {
     lastObsAssetsKey = null;
     sendToObs(buildPayload(S, Date.now()), true);
+    loadObsScenes();
+    startRelay();
+  } else {
+    obsScenes = [];
+    obsLiveScene = '';
+    stopRelay();
+  }
+  renderObsScenes();
+});
+
+// ---------------------------------------------------------------------------
+// OBS scenes: one button per scene in OBS, in OBS's order; the live one is lit.
+// Connected here: clicking switches OBS's program scene (with OBS's current transition).
+// Not connected here: the buttons work through the control panel on the OBS computer
+// (usually an OBS Custom Browser Dock), which relays (see relay.js):
+//   it reports OBS's scenes and live scene, and carries out scene requests from other devices.
+// ---------------------------------------------------------------------------
+
+obs.eventSubscriptions = EVENTS_SCENES;
+let obsScenes = [];         // scene names, top to bottom as in OBS
+let obsLiveScene = '';
+let obsPendingScene = '';   // clicked, waiting for OBS
+let relayTimer = null;      // another device: no answer from the OBS computer yet
+
+// --- On the OBS computer: relay for the other devices ---
+let stopCommandWatch = null;
+let heartbeat = null;
+let relaying = false;
+
+function publishObsState() {
+  if (store?.mode !== 'server' || obs.status !== 'connected') return;
+  relaying = true;
+  putRelay('state', { scenes: obsScenes, live: obsLiveScene }).catch(() => {});
+}
+
+async function startRelay() {
+  if (store?.mode !== 'server' || stopCommandWatch) return;
+  stopCommandWatch = await startCommandWatch(cmd => { // a scene request from another device
+    if (obs.status !== 'connected') return;
+    if (cmd.action === 'replay') { runReplay(); return; }
+    if (cmd.action === 'replay-stop') { endReplay(); return; }
+    if (!obsScenes.includes(cmd.scene)) return;
+    if (cmd.scene === obsLiveScene) { publishObsState(); return; } // already live: confirm it
+    obs.request('SetCurrentProgramScene', { sceneName: cmd.scene }).catch(err => toast(`OBS: ${err.message}`, true));
+  });
+  clearInterval(heartbeat);
+  heartbeat = setInterval(publishObsState, RELAY_HEARTBEAT_MS);
+}
+
+function stopRelay() {
+  stopCommandWatch?.();
+  stopCommandWatch = null;
+  clearInterval(heartbeat);
+  if (relaying) putRelay('state', { scenes: [], live: '' }).catch(() => {}); // no longer connected: hide the buttons elsewhere
+  relaying = false;
+}
+
+// --- Instant replay macro (on the computer connected to OBS) ---
+// Puts the replay scene live, then after the replay length goes back to the scene that
+// was live before. Switching to another scene meanwhile cancels the return.
+let replayTimer = null;
+let lastNonReplayScene = '';  // where the replay goes back to
+
+let replayDelay = null;       // the Dynamic Delay filter being replayed: { source, duration, slowSpeed }
+let toLiveTimer = null;       // after the replay: the filter back to live once the transition is done
+
+// The first source in the scene with a Dynamic Delay filter (Exeldro's plugin), or null.
+async function findDelayFilter(scene) {
+  try {
+    const { sceneItems } = await obs.request('GetSceneItemList', { sceneName: scene });
+    for (const item of [...sceneItems].reverse()) { // top of the scene first
+      const { filters } = await obs.request('GetSourceFilterList', { sourceName: item.sourceName }).catch(() => ({ filters: [] }));
+      const f = filters.find(x => x.filterKind === 'dynamic_delay_filter' && x.filterEnabled);
+      if (!f) continue;
+      const { defaultFilterSettings: d } = await obs.request('GetSourceFilterDefaultSettings', { filterKind: 'dynamic_delay_filter' }).catch(() => ({ defaultFilterSettings: {} }));
+      const set = { ...d, ...f.filterSettings };
+      return { source: item.sourceName, duration: Number(set.duration) || 10, slowSpeed: Math.abs(Number(set.slow_forward)) || 50 };
+    }
+  } catch { /* no filter: the scene just goes live */ }
+  return null;
+}
+
+// Press one of the Dynamic Delay filter's hotkeys (skip_begin, skip_end, forward, slow_forward…)
+const delayKey = (delay, hotkeyName) =>
+  obs.request('TriggerHotkeyByName', { hotkeyName, contextName: delay.source }).catch(err => toast(`OBS: ${err.message}`, true));
+
+async function runReplay() {
+  if (obs.status !== 'connected') return;
+  const scene = replayScene(S.settings, obsScenes);
+  if (!scene) { toast('No replay scene in OBS. Pick one under Settings → Instant replay.', true); return; }
+  clearTimeout(replayTimer);
+  clearTimeout(toLiveTimer);
+  const slow = !!S.settings.replay.slow;
+  replayDelay = await findDelayFilter(scene);
+  if (replayDelay) {
+    await delayKey(replayDelay, 'skip_begin');                        // back to the start of the buffer
+    await delayKey(replayDelay, slow ? 'slow_forward' : 'forward');   // and play from there
+  }
+  const auto = replayDelay ? replayDelay.duration * (slow ? 100 / replayDelay.slowSpeed : 1) : 10;
+  const seconds = replaySeconds(S.settings) || auto;
+  replayTimer = setTimeout(endReplay, seconds * 1000); // again while it's up: starts over
+  renderObsScenes();
+  if (obsLiveScene !== scene) {
+    try { await obs.request('SetCurrentProgramScene', { sceneName: scene }); }
+    catch (err) { clearTimeout(replayTimer); replayTimer = null; toast(`OBS: ${err.message}`, true); renderObsScenes(); }
+  }
+}
+
+function endReplay() {
+  clearTimeout(replayTimer);
+  replayTimer = null;
+  const scene = replayScene(S.settings, obsScenes);
+  const back = lastNonReplayScene && obsScenes.includes(lastNonReplayScene) ? lastNonReplayScene : obsScenes.find(n => n !== scene);
+  if (obs.status === 'connected' && obsLiveScene === scene && back) {
+    obs.request('SetCurrentProgramScene', { sceneName: back }).catch(err => toast(`OBS: ${err.message}`, true));
+  }
+  delayBackToLive();
+  renderObsScenes();
+}
+
+// The filter back to live at normal speed, once the transition away from the replay is over
+// (so the jump isn't seen), ready for the next replay.
+async function delayBackToLive() {
+  const delay = replayDelay;
+  replayDelay = null;
+  if (!delay || obs.status !== 'connected') return;
+  let wait = 300;
+  try { wait = ((await obs.request('GetCurrentSceneTransition')).transitionDuration || 0) + 300; } catch { /* cut */ }
+  clearTimeout(toLiveTimer);
+  toLiveTimer = setTimeout(() => {
+    if (obs.status !== 'connected') return;
+    delayKey(delay, 'skip_end');
+    delayKey(delay, 'forward');
+  }, wait);
+}
+
+function noteLiveScene(name) {
+  const scene = replayScene(S.settings, obsScenes);
+  if (name !== scene) {
+    lastNonReplayScene = name;
+    if (replayTimer) { // switched away by hand: no return, but the filter goes back to live
+      clearTimeout(replayTimer);
+      replayTimer = null;
+      delayBackToLive();
+    }
+  }
+}
+
+// --- On any other device: OBS's scenes as reported by the OBS computer ---
+const relay = new RelayWatcher(() => {
+  if (obsPendingScene && relay.state.live === obsPendingScene) {
+    obsPendingScene = '';
+    clearTimeout(relayTimer);
+  }
+  renderObsScenes();
+});
+
+async function loadObsScenes() {
+  try {
+    const r = await obs.request('GetSceneList');
+    obsScenes = [...r.scenes].sort((a, b) => b.sceneIndex - a.sceneIndex).map(s => s.sceneName);
+    obsLiveScene = r.currentProgramSceneName || '';
+    noteLiveScene(obsLiveScene);
+    publishObsState();
+  } catch (err) {
+    obsScenes = [];
+    setObsStatusText(err.message, 'error');
+  }
+  renderObsScenes();
+}
+
+obs.addEventListener('obs', e => {
+  const { eventType, eventData } = e.detail || {};
+  if (eventType === 'CurrentProgramSceneChanged') {
+    obsLiveScene = eventData.sceneName;
+    obsPendingScene = '';
+    noteLiveScene(obsLiveScene);
+    publishObsState();
+    renderObsScenes();
+  } else if (['SceneListChanged', 'SceneCreated', 'SceneRemoved', 'SceneNameChanged'].includes(eventType)) {
+    loadObsScenes();
   }
 });
+
+function renderObsScenes() {
+  const connected = obs.status === 'connected';
+  const viaRelay = !connected && relay.online;
+  const scenes = connected ? obsScenes : viaRelay ? relay.state.scenes : [];
+  const live = connected ? obsLiveScene : relay.state.live;
+  $('#obsScenesConnect').hidden = connected || viaRelay || obs.status === 'connecting';
+  $('#obsScenesNote').textContent = connected
+    ? (obsScenes.length ? 'Click a scene to put it live' : 'No scenes in OBS')
+    : viaRelay ? 'Click a scene to put it live (through the control panel in OBS)'
+    : obs.status === 'connecting' ? 'Connecting to OBS…'
+    : obs.status === 'error' ? obs.detail
+    : 'To switch scenes from any device, open this control panel in OBS (Docks → Custom Browser Docks) and connect it to OBS there. If OBS is on this computer, connect here.';
+  const html = scenes.map(name => `<button class="btn obs-scene${name === live ? ' live' : ''}${name === obsPendingScene ? ' pending' : ''}" data-scene="${esc(name)}">${esc(name)}</button>`).join('');
+  const list = $('#obsSceneList');
+  if (list.innerHTML !== html) list.innerHTML = html;
+
+  // Instant replay
+  const rScene = replayScene(S.settings, scenes);
+  $('#replayRow').hidden = !scenes.length;
+  const replayLive = !!rScene && live === rScene;
+  $('#replayGo').disabled = !rScene;
+  $('#replayGo').textContent = replayLive ? '▶ Replay again' : '▶ Instant replay';
+  $('#replayStop').hidden = !replayLive;
+  const secs = replaySeconds(S.settings);
+  $('#replayNote').textContent = !rScene ? 'No replay scene: pick one under Settings → Instant replay'
+    : `${rScene}${S.settings.replay.slow ? ' in slow motion' : ''}, ${secs ? `${secs} s` : 'as long as its delay'}, then back`;
+  setIfIdle($('#replayScene'), S.settings.replay.scene);
+  setIfIdle($('#replaySeconds'), secs || '');
+  $('#replaySlow').checked = !!S.settings.replay.slow;
+  const names = scenes.map(n => `<option value="${esc(n)}"></option>`).join('');
+  if ($('#obsSceneNames').innerHTML !== names) $('#obsSceneNames').innerHTML = names;
+}
+
+$('#replayGo').addEventListener('click', () => {
+  if (obs.status === 'connected') runReplay();
+  else relay.request('', 'replay').catch(err => toast(err.message, true));
+});
+$('#replayStop').addEventListener('click', () => {
+  if (obs.status === 'connected') endReplay();
+  else relay.request('', 'replay-stop').catch(err => toast(err.message, true));
+});
+$('#replayScene').addEventListener('change', e => {
+  S.settings.replay.scene = e.target.value.trim();
+  save('settings');
+  renderObsScenes();
+});
+$('#replaySeconds').addEventListener('change', e => {
+  S.settings.replay.seconds = replaySeconds({ replay: { seconds: e.target.value } });
+  e.target.value = S.settings.replay.seconds || '';
+  save('settings');
+  renderObsScenes();
+});
+$('#replaySlow').addEventListener('change', e => {
+  S.settings.replay.slow = e.target.checked;
+  save('settings');
+  renderObsScenes();
+});
+
+$('#obsSceneList').addEventListener('click', e => {
+  const b = e.target.closest('.obs-scene');
+  if (!b) return;
+  if (obs.status !== 'connected') { // through the OBS computer
+    if (b.dataset.scene === relay.state.live) return;
+    obsPendingScene = b.dataset.scene;
+    renderObsScenes();
+    relay.request(obsPendingScene).catch(err => toast(err.message, true));
+    clearTimeout(relayTimer);
+    relayTimer = setTimeout(() => {
+      if (!obsPendingScene) return;
+      obsPendingScene = '';
+      renderObsScenes();
+      toast('OBS did not switch. Check that the control panel in OBS is open and connected to OBS.', true);
+    }, 10000);
+    return;
+  }
+  if (b.dataset.scene === obsLiveScene) return;
+  obsPendingScene = b.dataset.scene;
+  renderObsScenes();
+  obs.request('SetCurrentProgramScene', { sceneName: obsPendingScene }).catch(err => {
+    obsPendingScene = '';
+    renderObsScenes();
+    toast(`OBS: ${err.message}`, true);
+  });
+});
+$('#obsScenesConnect').addEventListener('click', () => connectObs());
 
 // Backup
 async function inlineImage(url) {
@@ -1518,12 +1787,15 @@ function renderAll() {
     for (const k of keys) S[k] = fresh[k];
     lastChange = Date.now();
     renderAll();
+    renderObsScenes();
     schedulePublish();
   });
+  if (store.mode === 'server') relay.start(); // scenes from the control panel in OBS, when this one isn't connected
 
   renderAll();
   renderStorage();
   renderObsStatus();
+  renderObsScenes();
   publish();
   if (obsCfg.auto) connectObs();
 })();

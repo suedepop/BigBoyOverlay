@@ -495,3 +495,20 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--car
 .mix-now { font-size: 13px; color: var(--muted); }
 .mix-now b { color: var(--accent); }
 .mix-row[hidden], .mix-row [hidden] { display: none; }
+
+/* OBS scenes: one button per OBS scene, the live one lit */
+.obs-scenes .list-head { gap: 10px; flex-wrap: wrap; }
+.obs-scenes .list-head h3 { margin: 0; }
+.obs-scenes .list-head .hint { flex: 1; }
+.obs-scene-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.obs-scene-list:empty { display: none; }
+.obs-scene { min-width: 120px; }
+.obs-scene.live { background: #c8102e; border-color: #c8102e; color: #fff; }
+.obs-scene.live::before { content: '● '; }
+.obs-scene.pending { opacity: .6; }
+
+/* Instant replay macro */
+.replay-row { margin-top: 10px; gap: 10px; flex-wrap: wrap; align-items: center; }
+.replay-row[hidden] { display: none; }
+.replay-btn { font-weight: 700; }
+.subhead { margin-top: 16px; }

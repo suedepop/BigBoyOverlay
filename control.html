@@ -37,6 +37,21 @@
         </div>
       </details>
 
+      <!-- OBS scenes: switch scenes over the OBS WebSocket connection -->
+      <div class="card obs-scenes" id="obsScenesCard">
+        <div class="list-head">
+          <h3>OBS scenes</h3>
+          <span class="hint" id="obsScenesNote"></span>
+          <button class="btn small" id="obsScenesConnect" hidden>Connect to OBS</button>
+        </div>
+        <div class="obs-scene-list" id="obsSceneList"></div>
+        <div class="row replay-row" id="replayRow" hidden>
+          <button class="btn primary replay-btn" id="replayGo">▶ Instant replay</button>
+          <button class="btn replay-stop" id="replayStop" hidden>■ End replay</button>
+          <span class="hint" id="replayNote"></span>
+        </div>
+      </div>
+
       <div class="card">
         <div class="field">
           <span>Match on air</span>
@@ -225,7 +240,7 @@
       <div class="card">
         <h3>OBS connection <span class="count">(optional, this device only)</span></h3>
         <p class="hint">Connecting makes updates appear in OBS instantly. Without it, OBS still picks up changes from the server within a couple of seconds.</p>
-        <p class="hint">In OBS: <b>Tools → WebSocket Server Settings</b> → tick <b>Enable WebSocket server</b>. Click <b>Show Connect Info</b> to see the port and password.</p>
+        <p class="hint">In OBS: <b>Tools → WebSocket Server Settings</b> → tick <b>Enable WebSocket server</b>. Click <b>Show Connect Info</b> to see the port and password. Leave Host as <b>localhost</b> (not the Server IP that OBS shows): browsers only let this page reach OBS on the same computer.</p>
         <div class="row wrap">
           <label class="inline">Host <input type="text" id="obsHost" placeholder="localhost"></label>
           <label class="inline">Port <input type="number" id="obsPort" min="1" max="65535"></label>
@@ -236,6 +251,15 @@
           <label class="toggle"><input type="checkbox" id="obsAuto"><span>Connect automatically</span></label>
         </div>
         <p class="status" id="obsStatus"></p>
+        <h3 class="subhead">Instant replay</h3>
+        <p class="hint"><b>▶ Instant replay</b> (Match tab and phone) rewinds the <b>Dynamic Delay</b> filter in the replay scene to the start of its buffer, puts the scene live, and after the replay goes back to the scene that was live before (and the filter back to live).</p>
+        <div class="row wrap">
+          <label class="inline grow">Replay scene <input type="text" id="replayScene" list="obsSceneNames" placeholder="the scene with &quot;Replay&quot; in its name"></label>
+          <label class="inline">Length <input type="number" id="replaySeconds" min="0" max="120" placeholder="auto"> seconds</label>
+          <label class="toggle"><input type="checkbox" id="replaySlow"><span>Slow motion</span></label>
+        </div>
+        <p class="hint">Length blank = as long as the delay buffer (twice that in slow motion).</p>
+        <datalist id="obsSceneNames"></datalist>
       </div>
 
       <div class="card">

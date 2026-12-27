@@ -206,3 +206,43 @@ body.remote { -webkit-tap-highlight-color: transparent; }
 .r-sets-pick { margin-left: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .r-sets-pick select { width: auto; }
 #mixSwitch[hidden] { display: none; }
+
+/* OBS scenes, switched through the control panel on the OBS computer */
+.r-scenes[hidden] { display: none; }
+.r-scene-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.r-scene {
+  flex: 1 1 auto;
+  min-width: 30%;
+  padding: 12px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: #1c212b;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+.r-scene.live { background: #c8102e; border-color: #c8102e; color: #fff; }
+.r-scene.live::before { content: '● '; }
+.r-scene.pending { opacity: .6; }
+.r-scenes {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  grid-column: 1 / -1;
+}
+
+/* Instant replay macro */
+.r-replay { display: flex; gap: 8px; margin-top: 8px; }
+.r-replay[hidden], .r-replay [hidden] { display: none; }
+.r-replay-go, .r-replay-stop {
+  padding: 14px 10px;
+  border-radius: 10px;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+}
+.r-replay-go { flex: 1; background: var(--accent); color: #111; }
+.r-replay-stop { flex: 0 0 30%; background: #1c212b; color: inherit; border: 1px solid rgba(255, 255, 255, .12); }
+.r-scenes-off { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.r-scenes-off[hidden] { display: none; }

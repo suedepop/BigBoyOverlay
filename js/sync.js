@@ -57,10 +57,11 @@ export class ObsClient extends EventTarget {
     this.nextId = 1;
     this.wanted = false;
     this.retryTimer = null;
+    this.eventSubscriptions = 0; // obs-websocket event categories to receive (see EVENTS_SCENES)
   }
 
   connect({ host, port, password }) {
-    this.cfg = { host: host || 'localhost', port: port || 4455, password: password || '' };
+    this.cfg = { host: cleanHost(host) || 'localhost', port: port || 4455, password: password || '' };
     this.wanted = true;
     clearTimeout(this.retryTimer);
     this.ws?.close();
@@ -82,10 +83,17 @@ export class ObsClient extends EventTarget {
 
   open() {
     const { host, port, password } = this.cfg;
-    this.setStatus('connecting', `ws://${host}:${port}`);
+    // A secure (https) page may only open a plain ws:// connection to this computer.
+    if (location.protocol === 'https:' && !isLoopback(host)) {
+      this.wanted = false;
+      this.setStatus('error', `Browsers only let this page reach OBS on this computer, so set Host to localhost (not ${host}). Run OBS on this PC, or add the control panel to OBS as a Custom Browser Dock.`);
+      return;
+    }
+    const url = `ws://${host.includes(':') ? `[${host}]` : host}:${port}`; // IPv6 addresses go in brackets
+    this.setStatus('connecting', url);
     let ws;
     try {
-      ws = new WebSocket(`ws://${host}:${port}`);
+      ws = new WebSocket(url);
     } catch (err) {
       this.setStatus('error', err.message);
       return;
@@ -96,7 +104,7 @@ export class ObsClient extends EventTarget {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
       if (msg.op === 0) { // Hello
-        const identify = { rpcVersion: 1, eventSubscriptions: 0 };
+        const identify = { rpcVersion: 1, eventSubscriptions: this.eventSubscriptions };
         const auth = msg.d.authentication;
         if (auth) {
           if (!password) {
@@ -111,6 +119,8 @@ export class ObsClient extends EventTarget {
         ws.send(JSON.stringify({ op: 1, d: identify }));
       } else if (msg.op === 2) { // Identified
         this.setStatus('connected', `ws://${host}:${port}`);
+      } else if (msg.op === 5) { // Event: fired as an 'obs' event with { eventType, eventData }
+        this.dispatchEvent(new CustomEvent('obs', { detail: msg.d }));
       } else if (msg.op === 7) { // RequestResponse
         const p = this.pending.get(msg.d.requestId);
         if (!p) return;
@@ -164,6 +174,27 @@ export class ObsClient extends EventTarget {
     });
   }
 }
+
+/**
+ * The host as typed or pasted from OBS's Connect Info, without a ws:// prefix, a path,
+ * IPv6 brackets or (for host:port and [IPv6]:port) a port.
+ */
+export function cleanHost(value) {
+  let h = String(value || '').trim().replace(/^wss?:\/\//i, '').replace(/\/.*$/, '');
+  const bracketed = h.match(/^\[([^\]]+)\](:\d+)?$/);
+  if (bracketed) return bracketed[1];
+  if ((h.match(/:/g) || []).length === 1) h = h.replace(/:\d*$/, ''); // host:port
+  return h;
+}
+
+/** localhost, 127.x.x.x or ::1: the only hosts an https page may reach over ws://. */
+export function isLoopback(host) {
+  const h = String(host).toLowerCase();
+  return h === 'localhost' || h.endsWith('.localhost') || /^127\./.test(h) || h === '::1' || h === '0:0:0:0:0:0:0:1';
+}
+
+/** obs-websocket event category: scene changes, scene list changes, renames. */
+export const EVENTS_SCENES = 1 << 2;
 
 function describeError(st) {
   if (st.code === 604 || /vendor/i.test(st.comment || '')) {
